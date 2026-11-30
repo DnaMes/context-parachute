@@ -123,21 +123,20 @@ if [[ -z "$EXPECTED_EMAIL" ]]; then
             echo -e "Other identities are defined in ${RULES_FILE} (file not found)."
         fi
         echo ""
-        # Non-interactive mode (scripts, agents): allow if personal email is set
+        # Non-interactive mode (scripts, agents): allow if personal email is set. Either way the
+        # content leak check below still runs: an unmapped directory may still be covered by a leak rule.
         if [[ ! -t 0 ]]; then
-            if [[ "$CURRENT_EMAIL" == "$PERSONAL_EMAIL" ]]; then
-                exit 0
-            else
+            if [[ "$CURRENT_EMAIL" != "$PERSONAL_EMAIL" ]]; then
                 echo -e "${RED}❌ Non-interactive commit blocked: set git user.email to ${PERSONAL_EMAIL}${NC}"
                 exit 1
             fi
+        else
+            read -p "Continue anyway? (y/N) " -n 1 -r
+            echo
+            if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+                exit 1
+            fi
         fi
-        read -p "Continue anyway? (y/N) " -n 1 -r
-        echo
-        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-            exit 1
-        fi
-        exit 0
     fi
 fi
 
