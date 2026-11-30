@@ -271,4 +271,4 @@ To cut a release:
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 André Semek (erdlabs).

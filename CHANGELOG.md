@@ -11,6 +11,10 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
+### Changed
+
+- License policy (ops council 2026-11-30, Q4): dev tools are MIT; the copyright holder in LICENSE is unified to "André Semek (erdlabs)". The license is unchanged.
+
 ### Added
 
 - Host adapter `parachute-host.sh opencode` for the `context` (usage and resume card, throttled) and `compact` events. Plain-text output, fail-open. Covered by the host adapter tests.
