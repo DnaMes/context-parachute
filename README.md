@@ -263,6 +263,9 @@ skipped by `all`).
 | OpenCode | adapter `hooks/parachute-host.sh opencode` (events `context`, `compact`); no installer yet, wire it from an OpenCode plugin | per model request (throttled) | yes | at next request | unit tests only |
 
 - **Codex** requires a one-time trust: run `/hooks` in Codex and trust the new entries.
+  Codex ties the trust to the exact command, so run `install-host.sh` from the same path
+  each time: a clone reached through a symlink is recognised as the same installation,
+  but its entries are rewritten to the new path and need trusting again.
 - Non-Claude hosts get "read and follow `skill/SKILL.md`" in the directive instead of
   "invoke the skill", and the resume card prefers `continue-<tool>.md`, then `continue.md`.
 - The agy hook is passive (no account rotation or agy automation). Cursor transcripts

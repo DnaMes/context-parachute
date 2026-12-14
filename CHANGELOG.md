@@ -15,6 +15,12 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 - `docs/social-preview.png`, a 1280x640 card for the GitHub social preview.
 
+### Fixed
+
+- `install-host.sh` treats a clone reached through a symlinked path as the same
+  installation: install replaces those entries instead of adding a second set (every
+  hook ran twice), and uninstall and `--doctor` see them too (#6).
+
 ### Changed
 
 - The plugin homepage is now the product page https://erdlabs.com/context-parachute/.
