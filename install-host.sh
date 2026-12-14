@@ -1,13 +1,14 @@
 #!/bin/bash
 # context-parachute — install the watcher into hosts other than Claude Code.
 #
-# USAGE: ./install-host.sh [--uninstall|--doctor] <codex|pi|gemini|cursor|agy|all>...
+# USAGE: ./install-host.sh [--uninstall|--doctor] <codex|pi|gemini|cursor|agy|opencode|all>...
 #
 #   codex   ~/.codex/hooks.json        core hooks directly (same payload as Claude Code)
 #   pi      ~/.omp/agent/extensions/   symlink to integrations/pi/context-parachute.ts (omp runtime)
 #   gemini  ~/.gemini/settings.json    parachute-host.sh gemini <event>
 #   cursor  ~/.cursor/hooks.json       parachute-host.sh cursor <event>
 #   agy     ~/.gemini/config/hooks.json  named entry "context-parachute" (passive hook only)
+#   opencode ~/.config/opencode/plugins/  symlink to integrations/opencode/context-parachute.ts (V2 plugin)
 #
 # `all` means every host that is present on this machine. Foreign config files are
 # edited by appending our entries only (idempotent) and backed up first. Codex
@@ -27,12 +28,12 @@ for arg in "$@"; do
     case "$arg" in
         --uninstall) MODE="uninstall" ;;
         --doctor) MODE="doctor" ;;
-        codex|pi|gemini|cursor|agy) HOSTS+=("$arg") ;;
-        all) HOSTS+=(codex pi gemini cursor agy) ;;
-        *) err "unknown argument: $arg (usage: $0 [--uninstall|--doctor] <codex|pi|gemini|cursor|agy|all>...)" ;;
+        codex|pi|gemini|cursor|agy|opencode) HOSTS+=("$arg") ;;
+        all) HOSTS+=(codex pi gemini cursor agy opencode) ;;
+        *) err "unknown argument: $arg (usage: $0 [--uninstall|--doctor] <codex|pi|gemini|cursor|agy|opencode|all>...)" ;;
     esac
 done
-(( ${#HOSTS[@]} )) || err "no host given (codex, pi, gemini, cursor, agy or all)"
+(( ${#HOSTS[@]} )) || err "no host given (codex, pi, gemini, cursor, agy, opencode or all)"
 command -v jq >/dev/null 2>&1 || err "jq is required but not found."
 
 CODEX_FILE="${CODEX_HOME:-${HOME}/.codex}/hooks.json"
@@ -45,6 +46,10 @@ PI_AGENT_DIR="${HOME}/.pi/agent"
 PI_DIR="${PI_CODING_AGENT_DIR:-${PI_AGENT_DIR}}/extensions"
 PI_LINK="${PI_DIR}/context-parachute.ts"
 PI_SRC="${REPO_DIR}/integrations/pi/context-parachute.ts"
+# OpenCode loads every .ts/.js file in the "plugins" dir of its config directory; no opencode.json entry.
+OC_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/opencode"
+OC_LINK="${OC_DIR}/plugins/context-parachute.ts"
+OC_SRC="${REPO_DIR}/integrations/opencode/context-parachute.ts"
 
 # Claude Code passes command strings through sh -c: quote paths for that boundary.
 q() { printf '%s' "$1" | jq -Rrs @sh; }
@@ -134,6 +139,26 @@ present() { # HOST -> 0 if the host exists on this machine
         gemini) [[ -d "${HOME}/.gemini" ]] ;;
         cursor) [[ -d "${HOME}/.cursor" ]] ;;
         agy) [[ -d "${HOME}/.gemini/config" ]] ;;
+        opencode) [[ -d "$OC_DIR" ]] ;;
+    esac
+}
+
+# link_host HOST LINK SRC: hosts that load a file from an extension dir get a symlink to the repo file.
+link_host() {
+    local host="$1" link="$2" src="$3"
+    case "$MODE" in
+        install)
+            [[ -f "$src" ]] || err "missing ${src}"
+            mkdir -p -- "$(dirname "$link")"
+            if [[ -L "$link" && "$(readlink -f "$link")" == "$(readlink -f "$src")" ]]; then info "unchanged ${link}"
+            elif [[ -e "$link" || -L "$link" ]]; then err "${link} exists and is not this clone's extension; leaving it alone"
+            else ln -s "$src" "$link"; info "linked ${link}"; fi ;;
+        uninstall)
+            if [[ -L "$link" && "$(readlink -f "$link")" == "$(readlink -f "$src")" ]]; then rm -- "$link"; info "removed ${link}"
+            else info "unchanged ${link}"; fi ;;
+        doctor)
+            if [[ -L "$link" && "$(readlink -f "$link")" == "$(readlink -f "$src")" ]]; then info "ok    ${host}: extension linked at ${link}"
+            else info "FAIL  ${host}: extension not linked (run ./install-host.sh ${host})"; fi ;;
     esac
 }
 
@@ -186,21 +211,8 @@ do_host() {
                         apply_json_agy_uninstall
                     fi ;;
             esac ;;
-        pi)
-            case "$MODE" in
-                install)
-                    [[ -f "$PI_SRC" ]] || err "missing ${PI_SRC}"
-                    mkdir -p -- "$PI_DIR"
-                    if [[ -L "$PI_LINK" && "$(readlink -f "$PI_LINK")" == "$(readlink -f "$PI_SRC")" ]]; then info "unchanged ${PI_LINK}"
-                    elif [[ -e "$PI_LINK" || -L "$PI_LINK" ]]; then err "${PI_LINK} exists and is not this clone's extension; leaving it alone"
-                    else ln -s "$PI_SRC" "$PI_LINK"; info "linked ${PI_LINK}"; fi ;;
-                uninstall)
-                    if [[ -L "$PI_LINK" && "$(readlink -f "$PI_LINK")" == "$(readlink -f "$PI_SRC")" ]]; then rm -- "$PI_LINK"; info "removed ${PI_LINK}"
-                    else info "unchanged ${PI_LINK}"; fi ;;
-                doctor)
-                    if [[ -L "$PI_LINK" && "$(readlink -f "$PI_LINK")" == "$(readlink -f "$PI_SRC")" ]]; then info "ok    pi: extension linked at ${PI_LINK}"
-                    else info "FAIL  pi: extension not linked (run ./install-host.sh pi)"; fi ;;
-            esac ;;
+        pi) link_host pi "$PI_LINK" "$PI_SRC" ;;
+        opencode) link_host opencode "$OC_LINK" "$OC_SRC" ;;
     esac
 }
 

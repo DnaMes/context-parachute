@@ -14,6 +14,11 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 ### Added
 
 - `docs/social-preview.png`, a 1280x640 card for the GitHub social preview.
+- OpenCode support: `integrations/opencode/context-parachute.ts` (V2 plugin) and
+  `install-host.sh opencode` (symlink into `~/.config/opencode/plugins/`; `--uninstall`
+  removes only our link, `--doctor` reports it, `all` includes it). It drives the existing
+  `parachute-host.sh opencode` adapter: system text per model request, token usage from
+  `session.step.ended`, window from the model list, snapshot from the `compaction` hook.
 
 ### Fixed
 
@@ -25,6 +30,7 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ### Changed
 
+- `install-host.sh` shares one symlink routine between Pi and OpenCode.
 - The plugin homepage is now the product page https://erdlabs.com/context-parachute/.
 
 ## [1.5.2] - 2026-12-14

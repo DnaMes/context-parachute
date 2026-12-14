@@ -717,7 +717,7 @@ rm -rf "$oc_dir"
 rm -rf "$hs_dir"
 
 # ---------------------------------------------------------------------------
-section "install-host.sh: Codex, Gemini, Cursor, agy, Pi (v1.4.0)"
+section "install-host.sh: Codex, Gemini, Cursor, agy, Pi, OpenCode (v1.4.0)"
 IH="${REPO_DIR}/install-host.sh"
 ih_home="$(mktemp -d)"; mkdir -p "${ih_home}/.codex" "${ih_home}/.gemini/config" "${ih_home}/.cursor" "${ih_home}/.pi/agent"
 printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"foreign.sh"}]}]}}' > "${ih_home}/.codex/hooks.json"
@@ -747,8 +747,8 @@ ih_count() { jq --arg a "$1" '[.. | objects | .command? | strings | select(conta
 ih_qalias="$(printf '%s' "${ih_alias}/hooks/" | jq -Rrs @sh)"; ih_qalias="${ih_qalias%\'}"  # as written in a command
 ih_alias_install() { HOME="$ih_home" bash "${ih_alias}/install-host.sh" codex >/dev/null 2>&1; }
 printf '%s\n' '{"hooks":{}}' > "${ih_home}/.codex/hooks.json"
-ih_alias_install && [[ "$(ih_count "$ih_qalias")" == 4 ]] && ok "install through a symlinked path with a space registers 4 hooks" \
-    || bad "install through a symlinked path with a space registers 4 hooks"
+ih_alias_install && [[ "$(ih_count "$ih_qalias")" == 4 ]] && ok "install through a symlinked path with a space and an apostrophe registers 4 hooks" \
+    || bad "install through a symlinked path with a space and an apostrophe registers 4 hooks"
 out="$(ih --doctor codex)"; [[ "$out" == *"ok    codex: 4 hook"* ]] && ok "doctor from the real path counts the alias entries" || bad "doctor from the real path counts the alias entries"
 ih --uninstall codex >/dev/null
 [[ "$(jq -c . "${ih_home}/.codex/hooks.json")" == '{"hooks":{}}' ]] && ok "uninstall from the real path removes the alias entries" \
@@ -759,6 +759,26 @@ ih_alias_install; ih codex >/dev/null
 rm -rf "$(dirname "$ih_alias")"
 ih --bogus >/dev/null && bad "install-host rejects unknown arguments" || ok "install-host rejects unknown arguments"
 out="$(HOME="$(mktemp -d)" bash "$IH" codex 2>&1)"; [[ "$out" == *"skip  codex"* ]] && ok "absent host is skipped, not created" || bad "absent host is skipped, not created"
+# OpenCode: a symlinked V2 plugin in the config directory's plugins dir (no opencode.json entry).
+oc_home="$(mktemp -d)"; mkdir -p "${oc_home}/.config/opencode"; printf '%s\n' '{"model":"x"}' > "${oc_home}/.config/opencode/opencode.json"
+oc() { env -u XDG_CONFIG_HOME HOME="$oc_home" bash "$IH" "$@" 2>&1; }
+oc_link="${oc_home}/.config/opencode/plugins/context-parachute.ts"
+oc opencode >/dev/null; oc opencode >/dev/null
+[[ -L "$oc_link" && "$(readlink -f "$oc_link")" == "$(readlink -f "${REPO_DIR}/integrations/opencode/context-parachute.ts")" && -f "$oc_link" ]] \
+    && ok "opencode: plugin linked into the plugins dir, idempotently" || bad "opencode: plugin linked into the plugins dir"
+[[ "$(oc opencode)" == *"unchanged"* && "$(jq -c . "${oc_home}/.config/opencode/opencode.json")" == '{"model":"x"}' && ! "$(compgen -G "${oc_home}/.config/opencode/*.bak*")" ]] \
+    && ok "opencode: second install changes nothing, opencode.json untouched" || bad "opencode: second install changes nothing"
+[[ "$(oc --doctor opencode)" == *"ok    opencode: extension linked"* ]] && ok "opencode: doctor reports ok" || bad "opencode: doctor reports ok"
+oc --uninstall opencode >/dev/null
+[[ ! -e "$oc_link" && ! -L "$oc_link" && -f "${oc_home}/.config/opencode/opencode.json" ]] && ok "opencode: uninstall removes the link and nothing else" || bad "opencode: uninstall removes the link"
+[[ "$(oc --doctor opencode)" == *"FAIL  opencode"* ]] && ok "opencode: doctor fails after uninstall" || bad "opencode: doctor fails after uninstall"
+mkdir -p "${oc_home}/.config/opencode/plugins"; printf '// foreign\n' > "$oc_link"
+out="$(oc opencode)"; oc --uninstall opencode >/dev/null
+[[ "$out" == *"leaving it alone"* && "$(cat "$oc_link")" == "// foreign" ]] && ok "opencode: a foreign plugin file is never replaced or removed" || bad "opencode: a foreign plugin file is never replaced or removed"
+rm -f "$oc_link"; oc all >/dev/null
+[[ -L "$oc_link" ]] && ok "opencode: included in 'all'" || bad "opencode: included in 'all'"
+out="$(env -u XDG_CONFIG_HOME HOME="$(mktemp -d)" bash "$IH" opencode 2>&1)"; [[ "$out" == *"skip  opencode"* ]] && ok "absent opencode is skipped, not created" || bad "absent opencode is skipped, not created"
+rm -rf "$oc_home"
 rm -rf "$ih_home"
 
 # ---------------------------------------------------------------------------

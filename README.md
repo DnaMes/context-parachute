@@ -15,7 +15,7 @@ Codex, Cursor, Gemini CLI or any other agent can pick up from there.
 - **Before, not after.** Auto-compaction summarises after the fact and drops the
   details that matter. The parachute opens while there is still room.
 - **Any agent.** Plain Markdown files plus an `AGENTS.md` block that Codex and
-  OpenCode read at startup. Hooks for Claude Code, Codex, Pi, Gemini CLI, Cursor and agy.
+  OpenCode read at startup. Hooks for Claude Code, Codex, Pi, Gemini CLI, Cursor, agy and OpenCode.
 - **Small and safe.** `bash` + `jq`, no daemon, no database, no network calls.
   Every hook is fail-open: an internal error never blocks your session.
 
@@ -247,7 +247,7 @@ configured window is never overridden. This keeps the advisories sensible past
 
 ## Other tools
 
-The core hooks are tool-agnostic bash+jq. `./install-host.sh <codex|pi|gemini|cursor|agy|all>`
+The core hooks are tool-agnostic bash+jq. `./install-host.sh <codex|pi|gemini|cursor|agy|opencode|all>`
 registers them with other agent CLIs (`--doctor` checks, `--uninstall` removes only
 this clone's entries; foreign config files are backed up first, absent hosts are
 skipped by `all`).
@@ -260,7 +260,7 @@ skipped by `all`).
 | Gemini CLI | `~/.gemini/settings.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only |
 | Cursor | `~/.cursor/hooks.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only; hooks do not fire in headless `cursor-agent -p` (re-checked 2026-12-14) |
 | agy (Antigravity CLI) | `~/.gemini/config/hooks.json` via `hooks/parachute-host.sh` | per model call (30 s throttle) | no (no event) | after a checkpoint | live 2026-12-14: hook ran and recorded state; model-side injection NOT VERIFIED |
-| OpenCode | adapter `hooks/parachute-host.sh opencode` (events `context`, `compact`); no installer yet, wire it from an OpenCode plugin | per model request (throttled) | yes | at next request | unit tests only |
+| OpenCode | V2 plugin `~/.config/opencode/plugins/context-parachute.ts` (symlink, no `opencode.json` entry) driving `hooks/parachute-host.sh opencode` (events `context`, `compact`) | per model request (throttled) | yes (trigger always `auto`) | at next request | live 2026-12-14 (OpenCode v2.4.5, `opencode run --standalone`): directive reached the model (quoted back verbatim); a compaction queued through `opencode api session.compact` ran the snapshot hook. The resume card after a live compaction and a model actually writing the handoff are NOT VERIFIED |
 
 - **Codex** requires a one-time trust: run `/hooks` in Codex and trust the new entries.
   Codex ties the trust to the exact command, so run `install-host.sh` from the same path
@@ -274,6 +274,11 @@ skipped by `all`).
   (adapter-supplied window), `PARACHUTE_GEMINI_WINDOW` (default 524288, the auto-compress
   point), `PARACHUTE_AGY_WINDOW` (default 250000, the observed checkpoint size). The
   config `context_window` still wins over all of them.
+- **OpenCode** needs the V2 plugin API (`@opencode/plugin`, OpenCode 2.x; checked against v2.4.5).
+  The plugin appends the adapter's text to the request's system prompt (so it reaches the model
+  for that request only), takes token usage from the `session.step.ended` event and the window from
+  the model list. The event can arrive after the next request starts, so usage may lag one request.
+  The `compaction` hook has no manual/auto flag, so manual compactions also take the snapshot.
 - Hosts without a post-compaction injection event get a `<session>.compacted` marker;
   the next prompt event injects the resume card.
 

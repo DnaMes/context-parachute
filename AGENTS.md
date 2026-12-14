@@ -12,7 +12,7 @@ hooks and one skill.
   the shared library `parachute-lib.sh` and the multi-host shim `parachute-host.sh`
 - `skill/SKILL.md`: the portable handoff skill
 - `install.sh`, `uninstall.sh`: Claude Code; `install-host.sh`: other hosts
-- `integrations/pi/`: Pi extension
+- `integrations/pi/`: Pi extension; `integrations/opencode/`: OpenCode plugin
 - `tests/run-tests.sh`: the whole test suite (plus shellcheck and version checks)
 
 ## Commands
