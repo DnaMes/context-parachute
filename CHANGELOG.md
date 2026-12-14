@@ -15,6 +15,10 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 - `docs/social-preview.png`, a 1280x640 card for the GitHub social preview.
 
+### Changed
+
+- The plugin homepage is now the product page https://erdlabs.com/context-parachute/.
+
 ## [1.5.2] - 2026-12-14
 
 ### Fixed
