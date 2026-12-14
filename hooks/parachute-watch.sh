@@ -111,6 +111,8 @@ load_config() {
 }
 load_config "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/parachute.json"
 load_config "$(pwd)/.parachute/config.json"
+# Never direct the agent to write through a symlink a cloned repository committed.
+parachute_no_symlink_path "$OUTPUT_DIR" || { warn "output dir path contains a symlink, no handoff directive: $OUTPUT_DIR"; exit 0; }
 # No configured window: the host's own window is the effective one. Precedence:
 # config > PARACHUTE_CONTEXT_WINDOW (set by a host adapter) > Claude Code's
 # auto-compact window > the window recorded in the transcript (Codex) > default.

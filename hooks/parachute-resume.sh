@@ -36,7 +36,7 @@ rel_out="$(parachute_output_dir)"
 # The session may run in a subdirectory: the snapshot and the skill write
 # relative to the working directory, so look there first, then at the repo root.
 out_dirs=("${PWD}/${rel_out}")
-[[ "$root" == "$PWD" ]] || out_dirs+=("${root}/${rel_out}")
+[[ "$root" == "$PWD" ]] || out_dirs+=("${root}/$(cd "$root" && parachute_output_dir)")
 
 # Prefer the continuation prompt the skill wrote for this tool (the generic
 # continue.md for tools without a dedicated one), then HANDOFF.md.

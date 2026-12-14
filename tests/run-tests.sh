@@ -356,6 +356,12 @@ jq -n '{hooks:{UserPromptSubmit:[{matcher:"",hooks:[{type:"command",command:"bas
 HOME="$st_home" bash "${REPO_DIR}/uninstall.sh" >/dev/null 2>&1
 jq -e '[.hooks.UserPromptSubmit[].hooks[].command] == ["echo keep"]' "${st_home}/.claude/settings.json" >/dev/null \
     && ok "uninstall removes stale entries of a moved clone, keeps siblings" || bad "uninstall removes stale entries of a moved clone, keeps siblings"
+# A hand-written command chain is never treated as a stale entry.
+chain="bash /bin/true && bash ${REPO_DIR}/hooks/parachute-watch.sh"
+jq -n --arg c "$chain" '{hooks:{UserPromptSubmit:[{matcher:"",hooks:[{type:"command",command:$c}]}]}}' > "${st_home}/.claude/settings.json"
+HOME="$st_home" bash "${REPO_DIR}/uninstall.sh" >/dev/null 2>&1
+jq -e --arg c "$chain" '[.hooks.UserPromptSubmit[].hooks[].command] == [$c]' "${st_home}/.claude/settings.json" >/dev/null \
+    && ok "uninstall keeps a hand-written command chain" || bad "uninstall keeps a hand-written command chain"
 
 # A custom Claude profile owns settings, the skill, and global config.
 profile_home="${RUN_TMP}/profile-home"
@@ -793,6 +799,10 @@ secret="$(mktemp)"; printf 'SECRET-CONTENT\n' > "$secret"; rm -f "${ln_repo}/.pa
 ln -s "$secret" "${ln_repo}/.parachute/continue-claude.md"; ln -s "$secret" "${ln_repo}/HANDOFF.md"
 out="$(jq -nc --arg c "$ln_repo" '{source:"compact", cwd:$c}' | CLAUDE_CONFIG_DIR="${RUN_HOME}/none" HOME="$RUN_HOME" bash "${REPO_DIR}/hooks/parachute-resume.sh" 2>/dev/null)"
 [[ "$out" != *"SECRET-CONTENT"* ]] && ok "resume card ignores symlinked handoff files" || bad "resume card ignores symlinked handoff files"
+rm -rf "${ln_repo}/.parachute" "${ln_repo}/HANDOFF.md"; ln -s "$ln_out" "${ln_repo}/.parachute"
+input="$(jq -nc --arg t "${FIXTURES}/at-90.jsonl" --arg c "$ln_repo" '{transcript_path:$t, session_id:"s-ln-watch", cwd:$c}')"
+out="$(printf '%s' "$input" | TMPDIR="$RUN_TMP" HOME="$RUN_HOME" CLAUDE_CONFIG_DIR="${RUN_HOME}/none" bash "$WATCH" 2>/dev/null)" && rc=0 || rc=$?
+[[ "$rc" -eq 0 && "$out" != *"CONTEXT-PARACHUTE"* ]] && ok "watcher sends no directive into a symlinked output dir" || bad "watcher sends no directive into a symlinked output dir"
 loose="$(mktemp -d)"; mkdir -m 755 "${loose}/context-parachute-$(id -u)"
 TMPDIR="$loose" bash -c 'source "$1"; parachute_state_dir' _ "${REPO_DIR}/hooks/parachute-lib.sh" >/dev/null
 [[ "$(stat -c %a "${loose}/context-parachute-$(id -u)" 2>/dev/null || stat -f %Lp "${loose}/context-parachute-$(id -u)")" == "700" ]] \

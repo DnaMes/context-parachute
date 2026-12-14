@@ -138,7 +138,7 @@ parachute_output_dir() {
         parachute_outdir_valid "$o" || o=""
         if [[ -n "$o" ]]; then
             out="$o"
-        elif [[ "$(jq -r 'if type == "object" and has("output_dir") then "set" else empty end' "$cfg" 2>/dev/null || true)" == "set" ]]; then
+        elif jq -e -s 'any(.[]; type == "object" and has("output_dir"))' "$cfg" >/dev/null 2>&1; then
             printf 'WARN: context-parachute: invalid output_dir in %s, ignoring\n' "$cfg" >&2
         fi
     done

@@ -34,11 +34,12 @@ if [[ -f "$SETTINGS" ]]; then
     while IFS= read -r c; do
         [[ -n "$c" ]] || continue
         printf '%s\n' "${remove[@]}" | grep -qxF -- "$c" && continue
-        # Undo the installer's quoting: bash '<path>' with ' written as '\''.
-        script="${c#bash }"; script="${script#\'}"; script="${script%\'}"; script="${script//\'\\\'\'/\'}"
+        # Only a single `bash <path>` or `bash '<path>'` invocation gets here.
+        script="${c#bash }"; script="${script#\'}"; script="${script%\'}"
         [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
     done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
-        | select(test("\\Abash \u0027?/.*/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?\\z"))] | unique[]' "$SETTINGS")
+        | select(test("\\Abash (\u0027/[^\u0027]*\u0027|/[^ ;&|<>`$\u0027\"]+)\\z"))
+        | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?\\z"))] | unique[]' "$SETTINGS")
     remove_json="$(printf '%s\n' "${remove[@]}" | jq -R . | jq -s .)"
 
     tmp="$(mktemp "${SETTINGS}.tmp.XXXXXXXX")"
