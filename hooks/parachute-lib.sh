@@ -78,7 +78,7 @@ parachute_state_dir() {
     # shellcheck disable=SC2174  # only the deepest (our) directory must be 0700
     [[ -e "$d" || -L "$d" ]] || mkdir -p -m 700 -- "$d" 2>/dev/null || true
     [[ -d "$d" && ! -L "$d" && -O "$d" ]] || return 1
-    chmod 700 -- "$d" 2>/dev/null || return 1
+    chmod 700 "$d" 2>/dev/null || return 1  # no "--": BSD chmod rejects it; $d is absolute
     printf '%s' "$d"
 }
 

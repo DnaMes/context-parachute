@@ -11,6 +11,15 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-14
+
+### Fixed
+
+- macOS: the private marker directory was never accepted because BSD `chmod`
+  rejects `--`, so the watcher stayed silent (fail-open) on every prompt. The test
+  suite now runs on macOS in CI (system bash 3.2, BSD tools) and blocks on failure.
+- Tests: portable `touch` and a complete `PATH` in the no-jq case.
+
 ## [1.5.0] - 2026-12-14
 
 Public-release hardening after an independent review.
@@ -24,7 +33,7 @@ Public-release hardening after an independent review.
 - `./install.sh --help`.
 - README: quick start, privacy and security, requirements; `docs/PRODUCT-TEXT.md`
   (listing copy in English and German).
-- CI: experimental, non-blocking macOS job (bash 3.2, BSD tools).
+- CI: macOS job (bash 3.2, BSD tools).
 - Host adapter `parachute-host.sh opencode` for the `context` (usage and resume card, throttled) and `compact` events. Plain-text output, fail-open. Covered by the host adapter tests.
 
 ### Fixed

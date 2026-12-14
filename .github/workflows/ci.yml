@@ -39,13 +39,13 @@ jobs:
         run: bash tests/run-tests.sh
 
   macos:
-    # Experimental: macOS ships bash 3.2 and BSD tools. Non-blocking until it has
-    # been green for a while; the result is visible in the run summary.
+    # macOS ships bash 3.2 and BSD tools; the hooks must run there unchanged.
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install jq
         run: brew install jq

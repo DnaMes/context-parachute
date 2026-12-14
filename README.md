@@ -299,8 +299,8 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 - `bash` and `jq` (1.6 or newer recommended); `git` for the snapshot.
 - Claude Code with hook support (stdin JSON hooks, v2.1.187 or newer); plugin
   install needs a Claude Code version with `/plugin`.
-- Tested in CI on Linux. macOS (bash 3.2, BSD tools) runs in CI as an
-  experimental job. Windows is not tested.
+- Tested in CI on Linux and on macOS with the system bash 3.2 and BSD tools.
+  Windows is not tested.
 
 ## Related tools
 

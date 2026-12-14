@@ -193,7 +193,7 @@ out="$(printf '' | TMPDIR="$RUN_TMP" HOME="$RUN_HOME" bash "$WATCH" 2>/dev/null)
 # mkdir, basename) into a scratch dir but deliberately NOT jq, so the hook's
 # `command -v jq` guard is what trips — not a missing coreutil or bash.
 nojq_dir="$(mktemp -d)"
-for u in cat tac head date mkdir basename pwd; do
+for u in cat tac head date mkdir basename dirname pwd tr id chmod; do
     p="$(command -v "$u" 2>/dev/null)" && ln -s "$p" "${nojq_dir}/${u}" 2>/dev/null
 done
 input="$(jq -nc --arg t "${FIXTURES}/at-80.jsonl" '{transcript_path:$t, session_id:"s-nojq"}')"
@@ -587,7 +587,7 @@ printf 'CARD-CONTINUE\n' > "${rs_dir}/.parachute/continue-claude.md"
 out="$(res compact)"; [[ "$out" == *"CARD-CONTINUE"* && "$out" != *"CARD-HANDOFF"* ]] && ok "resume card prefers continue-claude.md" || bad "resume card prefers continue-claude.md"
 printf 'snap\n' > "${rs_dir}/.parachute/emergency.md"
 out="$(res compact)"; [[ "$out" == *"emergency.md"* ]] && ok "resume card points to the emergency snapshot" || bad "resume card points to the emergency snapshot"
-touch -d '30 days ago' "${rs_dir}/.parachute/continue-claude.md"
+touch -t 202001010000 "${rs_dir}/.parachute/continue-claude.md"  # portable: GNU and BSD touch
 out="$(res compact)"; [[ "$out" == *"STALE"* ]] && ok "stale resume card is labelled STALE" || bad "stale resume card is labelled STALE"
 rm -rf "${rs_dir:?}/.parachute" "${rs_dir}/HANDOFF.md"
 out="$(res compact)"; [[ -z "$out" ]] && ok "resume hook is silent without any handoff" || bad "resume hook is silent without any handoff"
