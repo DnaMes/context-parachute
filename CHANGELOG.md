@@ -11,10 +11,12 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
 ### Added
 
 - `docs/social-preview.png`, a 1280x640 card for the GitHub social preview.
-- OpenCode support: `integrations/opencode/context-parachute.ts` (V2 plugin) and
+- OpenCode support (live-tested with OpenCode v2.4.5): `integrations/opencode/context-parachute.ts` (V2 plugin) and
   `install-host.sh opencode` (symlink into `~/.config/opencode/plugins/`; `--uninstall`
   removes only our link, `--doctor` reports it, `all` includes it). It drives the existing
   `parachute-host.sh opencode` adapter: system text per model request, token usage from
