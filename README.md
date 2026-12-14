@@ -357,5 +357,6 @@ To cut a release:
 
 MIT. See [LICENSE](LICENSE). Copyright (c) 2026 André Semek (erdlabs).
 
-The erdlabs logo (`.claude-plugin/icon.png`) is not covered by the MIT licence;
+The erdlabs logo (`.claude-plugin/icon.png`, also shown in
+`docs/social-preview.png`) is not covered by the MIT licence;
 it identifies the publisher and may not be reused for other projects.
