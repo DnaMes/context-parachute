@@ -741,6 +741,18 @@ printf '%s\n' '{"context-parachute":{"PreInvocation":[{"type":"command","command
 out="$(ih --uninstall agy)"
 [[ "$out" == *"another clone"* ]] && jq -e 'has("context-parachute")' "${ih_home}/.gemini/config/hooks.json" >/dev/null \
     && ok "agy uninstall keeps an entry owned by another clone" || bad "agy uninstall keeps an entry owned by another clone"
+# The same clone reached through a symlink is one installation, not two (#6).
+ih_alias="$(mktemp -d)/clone-link"; ln -s "$REPO_DIR" "$ih_alias"
+printf '%s\n' '{"hooks":{}}' > "${ih_home}/.codex/hooks.json"
+HOME="$ih_home" bash "${ih_alias}/install-host.sh" codex >/dev/null 2>&1; ih codex >/dev/null
+n_alias="$(jq --arg a "${ih_alias}/hooks/" '[.. | objects | .command? | strings | select(contains($a))] | length' "${ih_home}/.codex/hooks.json")"
+n_all="$(jq '[.. | objects | .command? | strings | select(contains("/hooks/parachute-"))] | length' "${ih_home}/.codex/hooks.json")"
+[[ "$n_alias" == 0 && "$n_all" == 4 ]] && ok "install-host replaces this clone's entries under a symlinked path (#6)" \
+    || bad "install-host replaces this clone's entries under a symlinked path (#6) (alias ${n_alias}, all ${n_all})"
+ih --uninstall codex >/dev/null
+[[ "$(jq -c . "${ih_home}/.codex/hooks.json")" == '{"hooks":{}}' ]] && ok "uninstall removes this clone's entries under any path" \
+    || bad "uninstall removes this clone's entries under any path"
+rm -rf "$(dirname "$ih_alias")"
 ih --bogus >/dev/null && bad "install-host rejects unknown arguments" || ok "install-host rejects unknown arguments"
 out="$(HOME="$(mktemp -d)" bash "$IH" codex 2>&1)"; [[ "$out" == *"skip  codex"* ]] && ok "absent host is skipped, not created" || bad "absent host is skipped, not created"
 rm -rf "$ih_home"

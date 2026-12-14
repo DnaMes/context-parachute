@@ -53,14 +53,29 @@ PRECOMPACT_CMD="bash $(q "${REPO_DIR}/hooks/parachute-precompact.sh")"
 RESUME_CMD="bash $(q "${REPO_DIR}/hooks/parachute-resume.sh") --tool codex"
 HOST_CMD="bash $(q "${REPO_DIR}/hooks/parachute-host.sh")"
 MATCH="${REPO_DIR}/hooks/parachute-"
+PHYS_HOOKS="$(cd "${REPO_DIR}/hooks" && pwd -P)"
 
-# Remove every entry whose command points into this clone (flat or grouped form).
+# matches FILE -> JSON array of command prefixes that mean "this clone": our own path plus every
+# other path in FILE whose hooks directory resolves to the same place (a symlinked clone, #6).
+matches() {
+    local p d
+    {
+        printf '%s\n' "$MATCH"
+        [[ -f "$1" ]] && jq -r '[.. | objects | .command? | strings | scan("[^\\s\u0027\"]*/hooks/parachute-[a-z]+\\.sh")] | unique[]' "$1" 2>/dev/null \
+            | while IFS= read -r p; do
+                d="${p%/parachute-*}"
+                [[ -d "$d" && "$(cd "$d" 2>/dev/null && pwd -P)" == "$PHYS_HOOKS" ]] && printf '%s\n' "${d}/parachute-"
+            done
+    } | jq -R . | jq -sc 'unique'
+}
+
+# Remove every entry whose command points into this clone (flat or grouped form); $ms from matches().
 STRIP='if (.hooks | type) == "object" then
   .hooks |= (with_entries(
       if (.value | type) == "array" then
         .value |= map(
-          if (type == "object") and has("hooks") then (.hooks |= map(select((.command // "") | contains($m) | not))) | select(.hooks | length > 0)
-          elif type == "object" then select((.command // "") | contains($m) | not)
+          if (type == "object") and has("hooks") then (.hooks |= map(select((.command // "") as $c | any($ms[]; . as $x | $c | contains($x)) | not))) | select(.hooks | length > 0)
+          elif type == "object" then select((.command // "") as $c | any($ms[]; . as $x | $c | contains($x)) | not)
           else . end)
       else . end)
     | with_entries(select((.value | type) != "array" or (.value | length) > 0)))
@@ -78,7 +93,7 @@ apply_json() {
     jq empty "$file" 2>/dev/null || err "${file} is not valid JSON; aborting."
     [[ "$MODE" == "install" ]] && filter="${STRIP} | ${add}"
     old="$(jq -S . "$file")"
-    new="$(jq --arg m "$MATCH" "$@" "$filter" "$file")" || err "jq failed while editing ${file}"
+    new="$(jq --arg m "$MATCH" --argjson ms "$(matches "$file")" "$@" "$filter" "$file")" || err "jq failed while editing ${file}"
     [[ "$(printf '%s' "$new" | jq -S .)" == "$old" ]] && { info "unchanged ${file}"; return 0; }
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
     nf="$(mktemp)" && printf '%s\n' "$new" > "$nf" && parachute_replace_file "$nf" "$file" \
@@ -89,7 +104,7 @@ apply_json() {
 
 count_ours() { # FILE -> number of our commands registered
     [[ -f "$1" ]] || { printf '0'; return 0; }
-    jq --arg m "$MATCH" '[.. | objects | select(has("command")) | .command | strings | select(contains($m))] | length' "$1" 2>/dev/null || printf '0'
+    jq --argjson ms "$(matches "$1")" '[.. | objects | select(has("command")) | .command | strings | select(. as $c | any($ms[]; . as $x | $c | contains($x)))] | length' "$1" 2>/dev/null || printf '0'
 }
 
 doctor_json() { # LABEL FILE EXPECTED
