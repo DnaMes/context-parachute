@@ -1,18 +1,4 @@
-# Copilot Instructions: context-parachute
+# Copilot instructions: context-parachute
 
-## Projekt
-
-TODO: Beschreibung
-
-## Stack
-
-TODO: Stack
-
-## Regeln
-
-- Conventional Commits benutzen (feat:, fix:, chore:, docs:, refactor:)
-- Branches: `<typ>/<issue-nr>-<topic>` — die Issue-Nummer ist Pflicht
-- Tests schreiben fuer neuen Code
-- Bestehende Patterns befolgen
-- Keine Secrets in Code
-- Deutsche Kommentare sind OK, Code und Variablen auf Englisch
+Read `AGENTS.md` at the repository root: layout, commands and rules (fail-open
+hooks, bash + jq only, docs and tests in the same commit, Conventional Commits).
