@@ -255,11 +255,11 @@ skipped by `all`).
 | Tool | Mechanism | Watcher | PreCompact snapshot | Resume card | Verified |
 |---|---|---|---|---|---|
 | Claude Code | plugin, or `install.sh` into `settings.json` | prompt (+ tool with `--with-posttool`) | yes | yes (SessionStart `compact`) | live: plugin session wrote all artifacts (2026-12-14) |
-| Codex | `~/.codex/hooks.json`, core hooks directly | prompt + tool | yes | yes (SessionStart `compact`) | hook fires, rollout parsed; model-side injection NOT VERIFIED |
-| Pi | extension `~/.pi/agent/extensions/context-parachute.ts` (omp: `~/.omp/agent/...`) | prompt + turn end | yes | yes (next turn) | live: directive reached the model (`tests/pi-extension-smoke.sh`) |
+| Codex | `~/.codex/hooks.json`, core hooks directly | prompt + tool | yes | yes (SessionStart `compact`) | live 2026-12-14: directive reached the model (`codex exec --dangerously-bypass-hook-trust`) |
+| Pi | extension `~/.pi/agent/extensions/context-parachute.ts` (omp: `~/.omp/agent/...`) | prompt + turn end | yes | yes (next turn) | live 2026-12-14: directive reached the model (`tests/pi-extension-smoke.sh`) |
 | Gemini CLI | `~/.gemini/settings.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only |
-| Cursor | `~/.cursor/hooks.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only; hooks did not fire in `cursor-agent -p` |
-| agy (Antigravity CLI) | `~/.gemini/config/hooks.json` via `hooks/parachute-host.sh` | per model call (30 s throttle) | no (no event) | after a checkpoint | parser verified on a real transcript; hook NOT run live |
+| Cursor | `~/.cursor/hooks.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only; hooks do not fire in headless `cursor-agent -p` (re-checked 2026-12-14) |
+| agy (Antigravity CLI) | `~/.gemini/config/hooks.json` via `hooks/parachute-host.sh` | per model call (30 s throttle) | no (no event) | after a checkpoint | live 2026-12-14: hook ran and recorded state; model-side injection NOT VERIFIED |
 | OpenCode | adapter `hooks/parachute-host.sh opencode` (events `context`, `compact`); no installer yet, wire it from an OpenCode plugin | per model request (throttled) | yes | at next request | unit tests only |
 
 - **Codex** requires a one-time trust: run `/hooks` in Codex and trust the new entries.
@@ -322,8 +322,8 @@ concrete ideas worth evaluating; no exclusivity claim is made.
 - Handoff/advisory markers are one-shot per session until the next compaction,
   which re-arms them. Between two compactions there is one handoff request.
 - Non-Claude tools are supported through `install-host.sh` (see "Other tools") with
-  the verification levels listed there. Cursor, Gemini CLI and agy hooks have not been
-  observed firing in a live session; agy has no PreCompact event, so no emergency
+  the verification levels listed there. Gemini CLI hooks have not been run live, and
+  Cursor's do not fire in headless `cursor-agent -p`; agy has no PreCompact event, so no emergency
   snapshot. The portable skill, generic prompt and `AGENTS.md` block remain the manual path.
 
 ## Design
@@ -356,3 +356,6 @@ To cut a release:
 ## License
 
 MIT. See [LICENSE](LICENSE). Copyright (c) 2026 André Semek (erdlabs).
+
+The erdlabs logo (`.claude-plugin/icon.png`) is not covered by the MIT licence;
+it identifies the publisher and may not be reused for other projects.

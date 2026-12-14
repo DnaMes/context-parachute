@@ -11,6 +11,22 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-14
+
+### Fixed
+
+- `uninstall.sh` skips hand-written entries with brace patterns and a non-object
+  `hooks` value; a relative `TMPDIR` can no longer be read as an option.
+
+### Added
+
+- Plugin icon (erdlabs logo, excluded from the MIT licence).
+
+### Changed
+
+- README: live verification on 2026-12-14. Codex: the directive reaches the model.
+  agy: the hook runs live. Cursor: hooks still do not fire in headless `cursor-agent -p`.
+
 ## [1.5.1] - 2026-12-14
 
 ### Fixed

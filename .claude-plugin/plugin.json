@@ -1,7 +1,7 @@
 {
   "name": "context-parachute",
   "displayName": "context-parachute",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Auto-eject session handoff: before the context window fills up, the agent writes HANDOFF.md and ready-to-paste continue prompts that any agent can pick up.",
   "author": {
     "name": "André Semek (erdlabs)",
@@ -22,5 +22,6 @@
   ],
   "skills": [
     "./skill"
-  ]
+  ],
+  "icon": "./.claude-plugin/icon.png"
 }

@@ -75,6 +75,7 @@ parachute_outdir_valid() {
 parachute_state_dir() {
     local d
     d="${TMPDIR:-/tmp}/context-parachute-$(id -u 2>/dev/null || echo 0)"
+    [[ "$d" == /* ]] || d="./${d}"  # a relative TMPDIR must never read as an option
     # shellcheck disable=SC2174  # only the deepest (our) directory must be 0700
     [[ -e "$d" || -L "$d" ]] || mkdir -p -m 700 -- "$d" 2>/dev/null || true
     [[ -d "$d" && ! -L "$d" && -O "$d" ]] || return 1
