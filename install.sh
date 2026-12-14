@@ -21,6 +21,8 @@ CONFIG_DEST="${CLAUDE_DIR}/parachute.json"
 LEGACY_WATCH_CMD="bash ${REPO_DIR}/hooks/parachute-watch.sh"
 LEGACY_PRECOMPACT_CMD="bash ${REPO_DIR}/hooks/parachute-precompact.sh"
 
+# shellcheck source=hooks/parachute-lib.sh
+source "${REPO_DIR}/hooks/parachute-lib.sh" || { printf 'ERROR: cannot load hooks/parachute-lib.sh\n' >&2; exit 1; }
 err() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 info() { printf '%s\n' "$1"; }
 
@@ -144,9 +146,8 @@ jq empty "$SETTINGS" 2>/dev/null || err "existing ${SETTINGS} is not valid JSON;
 BACKUP="$(mktemp "${SETTINGS}.bak.XXXXXXXX")"
 cp "$SETTINGS" "$BACKUP"
 
-# Write through the existing file instead of replacing it: keeps a symlinked
-# settings.json (dotfiles managers) and its file mode intact.
-write_settings() { cat "$1" > "$SETTINGS" && rm -f -- "$1"; }
+# Atomic replace that keeps a symlinked settings.json (dotfiles managers) and its mode.
+write_settings() { parachute_replace_file "$1" "$SETTINGS" || { rm -f -- "$1"; err "could not write ${SETTINGS}; it is unchanged or restorable from ${BACKUP}"; }; }
 
 # --- append hook blocks idempotently ----------------------------------------
 # Adds a {matcher,hooks:[{type,command,timeout?}]} block to an event array only

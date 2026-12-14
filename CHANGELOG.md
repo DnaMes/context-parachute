@@ -35,14 +35,15 @@ Public-release hardening after an independent review.
 - `output_dir` must be a relative path inside the project (letters, digits, `.`,
   `_`, `-`, `/`, no `..`). A cloned repository's `.parachute/config.json` could
   make the snapshot write outside the project and put free text into the
-  directive the model reads.
+  directive the model reads. The snapshot also refuses an output path that runs
+  through a symlink, and the resume card reads only regular files inside the project.
 - Marker files live in a private per-user directory
-  (`$TMPDIR/context-parachute-<uid>`, mode 0700); a symlinked or foreign directory
-  is refused. The old shared `/tmp/context-parachute` could be pre-created by
+  (`$TMPDIR/context-parachute-<uid>`, mode 0700, tightened if it exists); a
+  symlinked or foreign directory is refused. The old shared `/tmp/context-parachute` could be pre-created by
   another local user.
-- The installers write through `settings.json` and the other hosts' config files
-  instead of replacing them, so a symlinked file (dotfiles managers) and its mode
-  survive. A run that changes nothing keeps no backup.
+- The installers replace `settings.json` and the other hosts' config files
+  atomically at the symlink target, so a symlinked file (dotfiles managers) and
+  its mode survive. A run that changes nothing keeps no backup.
 - `uninstall.sh` also removes entries of a moved or deleted clone (their script
   is gone, so they failed on every prompt) and drops an empty `hooks` object.
 - The resume card also finds artifacts written from a subdirectory session, and

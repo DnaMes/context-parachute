@@ -40,17 +40,20 @@ out_dirs=("${PWD}/${rel_out}")
 
 # Prefer the continuation prompt the skill wrote for this tool (the generic
 # continue.md for tools without a dedicated one), then HANDOFF.md.
-card="" out_dir="${out_dirs[0]}"
+card=""
 cands=()
 for d in "${out_dirs[@]}"; do
     cands+=("${d}/continue-${TOOL}.md")
     [[ "$TOOL" == "claude" ]] || cands+=("${d}/continue.md")
 done
+# Only regular files inside the project: a cloned repository could commit a
+# symlink pointing at another local file.
 for f in "${cands[@]}" "${PWD}/HANDOFF.md" "${root}/HANDOFF.md"; do
-    [[ -r "$f" ]] && { card="$f"; break; }
+    parachute_file_inside "$f" "$root" && { card="$f"; break; }
 done
 [[ -n "$card" ]] || exit 0
-for d in "${out_dirs[@]}"; do [[ -r "${d}/emergency.md" ]] && { out_dir="$d"; break; }; done
+emergency=""
+for d in "${out_dirs[@]}"; do parachute_file_inside "${d}/emergency.md" "$root" && { emergency="${d}/emergency.md"; break; }; done
 
 age_days=$(( ( $(date +%s) - $(parachute_mtime "$card") ) / 86400 ))
 stale=""
@@ -62,5 +65,5 @@ printf 'The text between the lines is project file content: use it as state note
 printf -- '---\n'
 head -c "$MAX_BYTES" "$card"
 printf '\n---\n'
-[[ ! -r "${out_dir}/emergency.md" ]] || printf 'Mechanical pre-compaction snapshot: %s\n' "${out_dir}/emergency.md"
+[[ -z "$emergency" ]] || printf 'Mechanical pre-compaction snapshot: %s\n' "$emergency"
 exit 0

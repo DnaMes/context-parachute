@@ -18,6 +18,8 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="install"
 HOSTS=()
 
+# shellcheck source=hooks/parachute-lib.sh
+source "${REPO_DIR}/hooks/parachute-lib.sh" || { printf 'ERROR: cannot load hooks/parachute-lib.sh\n' >&2; exit 1; }
 err() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 info() { printf '%s\n' "$1"; }
 
@@ -67,7 +69,7 @@ STRIP='if (.hooks | type) == "object" then
 # apply_json FILE INIT ADD_FILTER [JQ_ARGS...]: strip our entries, then (install) add ours.
 apply_json() {
     local file="$1" init="$2" add="$3"; shift 3
-    local old new filter="$STRIP"
+    local old new nf filter="$STRIP"
     if [[ ! -f "$file" ]]; then
         [[ "$MODE" == "install" ]] || return 0
         mkdir -p -- "$(dirname "$file")"
@@ -79,7 +81,8 @@ apply_json() {
     new="$(jq --arg m "$MATCH" "$@" "$filter" "$file")" || err "jq failed while editing ${file}"
     [[ "$(printf '%s' "$new" | jq -S .)" == "$old" ]] && { info "unchanged ${file}"; return 0; }
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
+    nf="$(mktemp)" && printf '%s\n' "$new" > "$nf" && parachute_replace_file "$nf" "$file" \
+        || { rm -f -- "${nf:-}"; err "could not write ${file}; restore from the .bak next to it"; }
     jq empty "$file" 2>/dev/null || err "${file} became invalid; restore from the .bak next to it"
     info "updated ${file}"
 }
@@ -174,7 +177,7 @@ do_host() {
 }
 
 apply_json_agy_install() {
-    local file="$AGY_FILE" old new
+    local file="$AGY_FILE" old new nf
     [[ -f "$file" ]] || { mkdir -p -- "$(dirname "$file")"; printf '{}\n' > "$file"; }
     jq empty "$file" 2>/dev/null || err "${file} is not valid JSON; aborting."
     old="$(jq -S . "$file")"
@@ -183,13 +186,14 @@ apply_json_agy_install() {
         || err "jq failed while editing ${file}"
     [[ "$(printf '%s' "$new" | jq -S .)" == "$old" ]] && { info "unchanged ${file}"; return 0; }
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
+    nf="$(mktemp)" && printf '%s\n' "$new" > "$nf" && parachute_replace_file "$nf" "$file" \
+        || { rm -f -- "${nf:-}"; err "could not write ${file}; restore from the .bak next to it"; }
     jq empty "$file" 2>/dev/null || err "${file} became invalid; restore from the .bak next to it"
     info "updated ${file}"
 }
 
 apply_json_agy_uninstall() {
-    local file="$AGY_FILE" new
+    local file="$AGY_FILE" new nf
     [[ -f "$file" ]] || return 0
     jq empty "$file" 2>/dev/null || err "${file} is not valid JSON; aborting."
     jq -e 'has("context-parachute")' "$file" >/dev/null 2>&1 || { info "unchanged ${file}"; return 0; }
@@ -198,7 +202,8 @@ apply_json_agy_uninstall() {
         || { info "kept ${file}: the context-parachute entry belongs to another clone"; return 0; }
     new="$(jq 'del(."context-parachute")' "$file")"
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
+    nf="$(mktemp)" && printf '%s\n' "$new" > "$nf" && parachute_replace_file "$nf" "$file" \
+        || { rm -f -- "${nf:-}"; err "could not write ${file}; restore from the .bak next to it"; }
     info "updated ${file}"
 }
 

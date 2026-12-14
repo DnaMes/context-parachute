@@ -69,6 +69,7 @@ fi
 OUTPUT_DIR="$(parachute_output_dir)"
 
 TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S %z' 2>/dev/null || echo unknown)"
+parachute_no_symlink_path "$OUTPUT_DIR" || { warn "output dir path contains a symlink, not writing: $OUTPUT_DIR"; exit 0; }
 mkdir -p -- "$OUTPUT_DIR" 2>/dev/null || { warn "could not create output dir: $OUTPUT_DIR"; exit 0; }
 EMERGENCY="${OUTPUT_DIR}/emergency.md"
 # Keep the snapshot out of `git status` of the project it lands in (local-only
@@ -80,7 +81,7 @@ if [[ "$OUTPUT_DIR" != /* ]] && git rev-parse --is-inside-work-tree >/dev/null 2
         printf '%s\n' "**/${OUTPUT_DIR#./}/emergency.md" >> "$excl" 2>/dev/null || true
     fi
 fi
-[[ -d "$EMERGENCY" ]] && { warn "snapshot destination is a directory: $EMERGENCY"; exit 0; }
+[[ -d "$EMERGENCY" || -L "$EMERGENCY" ]] && { warn "snapshot destination is a directory or symlink: $EMERGENCY"; exit 0; }
 # Publish only a complete snapshot, retaining the old one on a failed write.
 SNAPSHOT_TMP="$(mktemp "${OUTPUT_DIR}/.emergency.XXXXXX" 2>/dev/null)" || { warn "could not create snapshot temporary file"; exit 0; }
 trap 'rm -f -- "$SNAPSHOT_TMP"' EXIT

@@ -29,7 +29,8 @@ hooks and one skill.
 - Every behaviour change updates `README.md`, `CHANGELOG.md` (`[Unreleased]`)
   and the tests in the same commit.
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
-- Releases: bump `VERSION` and `metadata.version` in `skill/SKILL.md`, move the
+- Releases: bump `VERSION`, `metadata.version` in `skill/SKILL.md` and `version`
+  in `.claude-plugin/plugin.json`, move the
   `[Unreleased]` notes into a dated section, tag `vX.Y.Z`. The suite checks that
   all three match.
 - No secrets, no personal or machine-specific paths in tracked files.

@@ -12,6 +12,8 @@ SKILL_LINK="${CLAUDE_DIR}/skills/context-parachute"
 LEGACY_WATCH_CMD="bash ${REPO_DIR}/hooks/parachute-watch.sh"
 LEGACY_PRECOMPACT_CMD="bash ${REPO_DIR}/hooks/parachute-precompact.sh"
 
+# shellcheck source=hooks/parachute-lib.sh
+source "${REPO_DIR}/hooks/parachute-lib.sh" || { printf 'ERROR: cannot load hooks/parachute-lib.sh\n' >&2; exit 1; }
 err() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 info() { printf '%s\n' "$1"; }
 
@@ -31,7 +33,9 @@ if [[ -f "$SETTINGS" ]]; then
     remove=("$WATCH_CMD" "$PRECOMPACT_CMD" "$RESUME_CMD" "$LEGACY_WATCH_CMD" "$LEGACY_PRECOMPACT_CMD")
     while IFS= read -r c; do
         [[ -n "$c" ]] || continue
-        script="${c#bash }"; script="${script#\'}"; script="${script%\'}"
+        printf '%s\n' "${remove[@]}" | grep -qxF -- "$c" && continue
+        # Undo the installer's quoting: bash '<path>' with ' written as '\''.
+        script="${c#bash }"; script="${script#\'}"; script="${script%\'}"; script="${script//\'\\\'\'/\'}"
         [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
     done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
         | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?$"))] | unique[]' "$SETTINGS")
@@ -53,8 +57,8 @@ if [[ -f "$SETTINGS" ]]; then
           if .hooks == {} then del(.hooks) else . end
         else . end
     ' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while removing hooks"; }
-    # Write through the file: keeps a symlinked settings.json and its mode.
-    cat "$tmp" > "$SETTINGS" && rm -f -- "$tmp"
+    # Atomic replace that keeps a symlinked settings.json and its mode.
+    parachute_replace_file "$tmp" "$SETTINGS" || { rm -f -- "$tmp"; err "could not write ${SETTINGS}; it is unchanged or restorable from ${BACKUP}"; }
     jq empty "$SETTINGS" 2>/dev/null || err "settings.json became invalid — restore from ${BACKUP}"
     if cmp -s "$SETTINGS" "$BACKUP"; then
         rm -f -- "$BACKUP"

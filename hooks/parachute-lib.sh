@@ -60,7 +60,8 @@ parachute_mtime() {
 # cloned repositories (untrusted), the value becomes a write location, and it is
 # quoted in the directive the model reads (no room for injected instructions).
 # shellcheck disable=SC2034  # used by the hooks that source this file
-PARACHUTE_OUTDIR_OK='type == "string" and test("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$") and (split("/") | all(.[]; . != ".."))'
+# \A and \z anchor the whole string (^ and $ would match per line).
+PARACHUTE_OUTDIR_OK='type == "string" and test("\\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?\\z") and (split("/") | all(.[]; . != ".."))'
 
 # Private per-user marker directory (mode 0700, owned by us, not a symlink),
 # printed on success. WHY: a shared, predictable /tmp/context-parachute could be
@@ -71,7 +72,52 @@ parachute_state_dir() {
     # shellcheck disable=SC2174  # only the deepest (our) directory must be 0700
     [[ -e "$d" || -L "$d" ]] || mkdir -p -m 700 -- "$d" 2>/dev/null || true
     [[ -d "$d" && ! -L "$d" && -O "$d" ]] || return 1
+    chmod 700 -- "$d" 2>/dev/null || return 1
     printf '%s' "$d"
+}
+
+# Succeeds when no existing component of the relative path $1 (taken from the
+# current directory) is a symlink. WHY: a cloned repository can commit
+# `.parachute -> /somewhere`, and the snapshot must not write through it.
+parachute_no_symlink_path() {
+    local p="" part parts
+    IFS=/ read -r -a parts <<< "$1"
+    for part in "${parts[@]}"; do
+        [[ -n "$part" && "$part" != "." ]] || continue
+        p="${p:+${p}/}${part}"
+        [[ -L "$p" ]] && return 1
+    done
+    return 0
+}
+
+# Succeeds when $1 is a regular file (not a symlink) whose directory resolves
+# inside directory $2. WHY: injected file content must come from the project.
+parachute_file_inside() {
+    local d b
+    [[ -f "$1" && ! -L "$1" && -r "$1" ]] || return 1
+    d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
+    b="$(cd "$2" 2>/dev/null && pwd -P)" || return 1
+    [[ "$d" == "$b" || "$d" == "$b"/* ]]
+}
+
+# Replace config file $2 with the content of file $1 atomically, keeping a
+# symlinked destination (the link target is replaced) and the file mode.
+# Removes $1. WHY: dotfiles managers symlink settings files, and an in-place
+# write that fails half-way would leave an empty config.
+parachute_replace_file() {
+    local src="$1" dest="$2" link mode tmp n=0
+    while [[ -L "$dest" ]] && (( n++ < 40 )); do
+        link="$(readlink "$dest")" || return 1
+        if [[ "$link" == /* ]]; then dest="$link"; else dest="$(dirname "$dest")/${link}"; fi
+    done
+    mode="$(stat -c %a "$dest" 2>/dev/null || stat -f %Lp "$dest" 2>/dev/null || echo 600)"
+    tmp="$(mktemp "${dest}.tmp.XXXXXXXX")" || return 1
+    if cat -- "$src" > "$tmp" && [[ -s "$tmp" ]] && chmod "$mode" "$tmp" && mv -f -- "$tmp" "$dest"; then
+        rm -f -- "$src"
+        return 0
+    fi
+    rm -f -- "$tmp"
+    return 1
 }
 
 # The configured output_dir (global config, then project config), default
