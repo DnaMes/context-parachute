@@ -1,8 +1,9 @@
 # Related tools and design lessons
 
-Research date: 2026-09-21. These observations come from upstream documentation,
-not from installing or benchmarking the projects. They supersede the July
-comparison; the ecosystem now has substantial overlap with context-parachute.
+Research dates: 2026-09-21, updated 2026-12-14. These observations come from
+upstream documentation, not from installing or benchmarking the projects. The
+ecosystem has substantial overlap with context-parachute; no exclusivity claim is
+made. Star counts were read on 2026-12-14 and change daily.
 
 | Project | Documented approach | Useful lesson for context-parachute |
 |---|---|---|
@@ -10,6 +11,11 @@ comparison; the ecosystem now has substantial overlap with context-parachute.
 | [mjbarefo/baton](https://github.com/mjbarefo/baton) | Host-neutral `.baton/BATON.md`, validation, host adapters, startup resume/archive, and redacted sidecar reviews. | Separate a stable artifact contract from host integrations; validate before marking a save complete. |
 | [sethyanow/session-context](https://github.com/sethyanow/session-context) | SessionStart recovery plus hooks tracking file edits, plans, todos, and user decisions. | Record minimal structured facts incrementally; inject only relevant recovery state. |
 | [adrrr/persistent-handoff](https://github.com/adrrr/persistent-handoff) | A milestone-updated handoff file reread by SessionStart. | Restore state after a restart/compact without requiring the user to paste it. |
+| [REMvisual/claude-handoff](https://github.com/REMvisual/claude-handoff) | Handoff skills plus an experimental command that swaps the conversation for the handoff. Plugin marketplace install. | Marketplace install is the norm; shipped in v1.5.0. |
+| [trytofly94/handoff-compact](https://github.com/trytofly94/handoff-compact) | Replaces compaction with a structured handoff. | Keep compaction; make the handoff precede it. |
+| [salmanzafar949/claude-code-handoff](https://github.com/salmanzafar949/claude-code-handoff) | Fires relative to Claude Code's own compaction point instead of a fixed window. | Window detection is the weakest part here; the auto-compact window fallback (v1.5.0) follows the same idea. |
+| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | Cross-session memory in SQLite and Chroma, recorded from tool use. | A different job (memory, not handoff); context-parachute stays file-based and records nothing on its own. |
+| [jarrodwatts/claude-hud](https://github.com/jarrodwatts/claude-hud), [sirmalloc/ccstatusline](https://github.com/sirmalloc/ccstatusline) | Statusline context display. | Display only; no handoff. A statusline segment remains a candidate. |
 | [f3kpclon/claude-code-handoff](https://github.com/f3kpclon/claude-code-handoff) | Statusline context monitoring, threshold dialogs, private timestamped snapshots, and a mechanical PreCompact snapshot. | Consider explicit context telemetry and optional private history; keep deterministic recovery independent of a model turn. |
 
 ## Candidate improvements

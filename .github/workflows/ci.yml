@@ -37,3 +37,18 @@ jobs:
 
       - name: Run test suite
         run: bash tests/run-tests.sh
+
+  macos:
+    # Experimental: macOS ships bash 3.2 and BSD tools. Non-blocking until it has
+    # been green for a while; the result is visible in the run summary.
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install jq
+        run: brew install jq
+
+      - name: Run test suite with the system bash
+        run: /bin/bash --version | head -1 && /bin/bash tests/run-tests.sh

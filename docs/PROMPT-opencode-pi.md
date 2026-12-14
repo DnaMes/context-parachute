@@ -1,7 +1,10 @@
 # context-parachute — ready-to-paste prompt for OpenCode & pi (picoder)
 
-These tools have **no PreCompact / UserPromptSubmit hooks** like Claude Code, so
-they cannot auto-fire the parachute at 80%. Instead they use it two ways:
+> Since v1.4.0 Pi has an extension (`install-host.sh pi`) and OpenCode an adapter
+> (`hooks/parachute-host.sh opencode`); see the README, "Other tools". This prompt
+> remains the manual path for any tool without hooks.
+
+Without hooks a tool cannot auto-fire the parachute at 80%. It can use it two ways:
 
 1. **Consume** — both read `AGENTS.md` natively at startup, so any parachute block
    Claude Code wrote is already in their context (zero paste).

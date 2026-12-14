@@ -14,8 +14,8 @@
 #   agy          PLANNER_RESPONSE .input_tokens + .cache_read_tokens.
 #   adapter      {"parachute_usage":{"t":N,"w":N}} records the Cursor adapter writes
 #                (Cursor transcripts carry no usage).
-# A Codex "compacted" / Pi "compaction" / agy "CHECKPOINT" record makes every
-# earlier usage stale.
+# A Claude Code "compact_boundary" / Codex "compacted" / Pi "compaction" / agy
+# "CHECKPOINT" record makes every earlier usage stale.
 parachute_last_usage() {
     tail -n 500 "$1" 2>/dev/null \
         | jq -c -R 'fromjson? | objects' 2>/dev/null \
@@ -35,7 +35,8 @@ parachute_last_usage() {
             def agy: select(.type == "PLANNER_RESPONSE") | select([.input_tokens, (.cache_read_tokens // 0)] | all(.[]; nat))
                 | {t: (.input_tokens + (.cache_read_tokens // 0)), w: 0};
             def adapter: .parachute_usage | objects | select(.t | nat) | {t: .t, w: (if (.w | nat) then .w else 0 end)};
-            (to_entries | map(select(.value.type == "compacted" or .value.type == "compaction" or .value.type == "CHECKPOINT") | .key) | last // -1) as $cut
+            (to_entries | map(select(.value.type == "compacted" or .value.type == "compaction" or .value.type == "CHECKPOINT"
+                or (.value.type == "system" and .value.subtype == "compact_boundary")) | .key) | last // -1) as $cut
             | [to_entries[] | select(.key > $cut) | .value | try (claude, codex, pi, gemini, agy, adapter) catch empty] | last
             | select(. != null) | "\(.t) \(.w)"' 2>/dev/null \
         || true
@@ -54,14 +55,32 @@ parachute_mtime() {
     stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
+# jq predicate for a valid output_dir: a relative path inside the project made of
+# plain characters, no ".." component. WHY: .parachute/config.json arrives with
+# cloned repositories (untrusted), the value becomes a write location, and it is
+# quoted in the directive the model reads (no room for injected instructions).
+# shellcheck disable=SC2034  # used by the hooks that source this file
+PARACHUTE_OUTDIR_OK='type == "string" and test("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$") and (split("/") | all(.[]; . != ".."))'
+
+# Private per-user marker directory (mode 0700, owned by us, not a symlink),
+# printed on success. WHY: a shared, predictable /tmp/context-parachute could be
+# pre-created or symlinked by another local user.
+parachute_state_dir() {
+    local d
+    d="${TMPDIR:-/tmp}/context-parachute-$(id -u 2>/dev/null || echo 0)"
+    # shellcheck disable=SC2174  # only the deepest (our) directory must be 0700
+    [[ -e "$d" || -L "$d" ]] || mkdir -p -m 700 -- "$d" 2>/dev/null || true
+    [[ -d "$d" && ! -L "$d" && -O "$d" ]] || return 1
+    printf '%s' "$d"
+}
+
 # The configured output_dir (global config, then project config), default
 # ".parachute". Invalid values are ignored, like the watcher's loader does.
 parachute_output_dir() {
     local out=".parachute" cfg o
     for cfg in "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/parachute.json" "$(pwd)/.parachute/config.json"; do
         [[ -r "$cfg" ]] || continue
-        o="$(jq -r 'if type == "object" and (.output_dir | type == "string" and length > 0
-            and (explode | all(.[]; . >= 32 and . != 127))) then .output_dir else empty end' "$cfg" 2>/dev/null || true)"
+        o="$(jq -r "if type == \"object\" and (.output_dir | ${PARACHUTE_OUTDIR_OK}) then .output_dir else empty end" "$cfg" 2>/dev/null || true)"
         if [[ -n "$o" ]]; then
             out="$o"
         elif [[ "$(jq -r 'if type == "object" and has("output_dir") then "set" else empty end' "$cfg" 2>/dev/null || true)" == "set" ]]; then

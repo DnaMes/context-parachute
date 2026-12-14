@@ -11,18 +11,53 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
-### Changed
+## [1.5.0] - 2026-12-14
 
-- License policy (ops council 2026-11-30, Q4): dev tools are MIT; the copyright holder in LICENSE is unified to "André Semek (erdlabs)". The license is unchanged.
+Public-release hardening after an independent review.
 
 ### Added
 
+- Claude Code plugin: `.claude-plugin/plugin.json`, `hooks/hooks.json` and a
+  single-plugin marketplace, so `/plugin marketplace add DnaMes/context-parachute`
+  and `/plugin install context-parachute@erdlabs` replace the clone for Claude Code.
+  The plugin registers the watcher, the PreCompact snapshot and the resume card.
+- `./install.sh --help`.
+- README: quick start, privacy and security, requirements; `docs/PRODUCT-TEXT.md`
+  (listing copy in English and German).
+- CI: experimental, non-blocking macOS job (bash 3.2, BSD tools).
 - Host adapter `parachute-host.sh opencode` for the `context` (usage and resume card, throttled) and `compact` events. Plain-text output, fail-open. Covered by the host adapter tests.
 
 ### Fixed
 
+- After a Claude Code compaction the watcher no longer reads the pre-compaction
+  usage and asks for a second handoff: a `compact_boundary` record now makes
+  earlier usage stale, like the Codex, Pi and agy compaction records.
+- `output_dir` must be a relative path inside the project (letters, digits, `.`,
+  `_`, `-`, `/`, no `..`). A cloned repository's `.parachute/config.json` could
+  make the snapshot write outside the project and put free text into the
+  directive the model reads.
+- Marker files live in a private per-user directory
+  (`$TMPDIR/context-parachute-<uid>`, mode 0700); a symlinked or foreign directory
+  is refused. The old shared `/tmp/context-parachute` could be pre-created by
+  another local user.
+- The installers write through `settings.json` and the other hosts' config files
+  instead of replacing them, so a symlinked file (dotfiles managers) and its mode
+  survive. A run that changes nothing keeps no backup.
+- `uninstall.sh` also removes entries of a moved or deleted clone (their script
+  is gone, so they failed on every prompt) and drops an empty `hooks` object.
+- The resume card also finds artifacts written from a subdirectory session, and
+  labels the injected file content as notes, not instructions.
+- `install-host.sh pi` uses `~/.pi/agent` again and `~/.omp/agent` only when that
+  is the one that exists.
 - Watcher reads `autoCompactWindow` from `settings.json` as the window fallback (after `CLAUDE_CODE_AUTO_COMPACT_WINDOW`). Before, a lowered window made Claude Code compact at ~21% of 1M while the 65% threshold (650k) never fired.
 - Messages report tokens instead of a percentage when the window is the auto-compact window. The statusline gauge counts the model window (1M), so the same 356k tokens read as "71%" in the watcher and "35%" in the gauge. The window source is tracked explicitly and the message names the parachute trigger in tokens. Trigger logic is unchanged.
+
+### Changed
+
+- The skill tells the model never to write secrets into handoff artifacts.
+- License unchanged (MIT); the copyright holder in LICENSE is "André Semek (erdlabs)".
+- README and `AGENTS.md` corrected and cleaned for a public audience (marker
+  re-arming, 1M sessions, config key names, no machine-specific paths).
 
 ## [1.4.1] - 2026-10-20
 

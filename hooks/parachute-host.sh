@@ -22,7 +22,6 @@ set -euo pipefail
 HOST="${1:-}"
 EVENT="${2:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STATE="${TMPDIR:-/tmp}/context-parachute"
 
 warn() { printf 'WARN: context-parachute/host: %s\n' "$1" >&2; }
 
@@ -37,6 +36,10 @@ empty_response() {
 }
 finish() { (( RESPONDED )) || empty_response; }
 trap finish EXIT
+
+# shellcheck source=parachute-lib.sh
+source "${HERE}/parachute-lib.sh" 2>/dev/null || { warn "cannot load parachute-lib.sh"; exit 0; }
+STATE="$(parachute_state_dir)" || { warn "state directory unavailable or not private"; exit 0; }
 
 command -v jq >/dev/null 2>&1 || { warn "jq not found"; exit 0; }
 case "$HOST" in gemini|agy|cursor|opencode) ;; *) warn "unknown host: $HOST"; exit 0 ;; esac
@@ -115,8 +118,6 @@ throttled() {
     return 0
 }
 
-# shellcheck source=parachute-lib.sh
-source "${HERE}/parachute-lib.sh" 2>/dev/null || { warn "cannot load parachute-lib.sh"; exit 0; }
 
 run_precompact() { core_payload PreCompact "$1" | bash "${HERE}/parachute-precompact.sh" || true; }
 

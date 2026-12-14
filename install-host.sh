@@ -37,7 +37,10 @@ CODEX_FILE="${CODEX_HOME:-${HOME}/.codex}/hooks.json"
 GEMINI_FILE="${HOME}/.gemini/settings.json"
 CURSOR_FILE="${HOME}/.cursor/hooks.json"
 AGY_FILE="${HOME}/.gemini/config/hooks.json"
-PI_DIR="${PI_CODING_AGENT_DIR:-${HOME}/.omp/agent}/extensions"  # pi runs on omp since 2026-11-13
+# Pi keeps its agent dir in ~/.pi/agent; the omp distribution uses ~/.omp/agent.
+PI_AGENT_DIR="${HOME}/.pi/agent"
+[[ ! -d "${HOME}/.omp/agent" || -d "$PI_AGENT_DIR" ]] || PI_AGENT_DIR="${HOME}/.omp/agent"
+PI_DIR="${PI_CODING_AGENT_DIR:-${PI_AGENT_DIR}}/extensions"
 PI_LINK="${PI_DIR}/context-parachute.ts"
 PI_SRC="${REPO_DIR}/integrations/pi/context-parachute.ts"
 
@@ -76,7 +79,7 @@ apply_json() {
     new="$(jq --arg m "$MATCH" "$@" "$filter" "$file")" || err "jq failed while editing ${file}"
     [[ "$(printf '%s' "$new" | jq -S .)" == "$old" ]] && { info "unchanged ${file}"; return 0; }
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "${file}.tmp.$$" && mv -f -- "${file}.tmp.$$" "$file"
+    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
     jq empty "$file" 2>/dev/null || err "${file} became invalid; restore from the .bak next to it"
     info "updated ${file}"
 }
@@ -180,7 +183,7 @@ apply_json_agy_install() {
         || err "jq failed while editing ${file}"
     [[ "$(printf '%s' "$new" | jq -S .)" == "$old" ]] && { info "unchanged ${file}"; return 0; }
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "${file}.tmp.$$" && mv -f -- "${file}.tmp.$$" "$file"
+    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
     jq empty "$file" 2>/dev/null || err "${file} became invalid; restore from the .bak next to it"
     info "updated ${file}"
 }
@@ -195,7 +198,7 @@ apply_json_agy_uninstall() {
         || { info "kept ${file}: the context-parachute entry belongs to another clone"; return 0; }
     new="$(jq 'del(."context-parachute")' "$file")"
     cp -- "$file" "$(mktemp "${file}.bak.XXXXXXXX")"
-    printf '%s\n' "$new" > "${file}.tmp.$$" && mv -f -- "${file}.tmp.$$" "$file"
+    printf '%s\n' "$new" > "$file"  # write through: keeps a symlinked config and its mode
     info "updated ${file}"
 }
 

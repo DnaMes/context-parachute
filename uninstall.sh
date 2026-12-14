@@ -25,27 +25,44 @@ if [[ -f "$SETTINGS" ]]; then
     jq empty "$SETTINGS" 2>/dev/null || err "${SETTINGS} is not valid JSON; aborting."
     BACKUP="$(mktemp "${SETTINGS}.bak.XXXXXXXX")"
     cp "$SETTINGS" "$BACKUP"
-    info "Backed up settings.json -> ${BACKUP}"
+
+    # Our commands, plus entries of a moved or deleted clone: their script no
+    # longer exists, so they would fail on every prompt.
+    remove=("$WATCH_CMD" "$PRECOMPACT_CMD" "$RESUME_CMD" "$LEGACY_WATCH_CMD" "$LEGACY_PRECOMPACT_CMD")
+    while IFS= read -r c; do
+        [[ -n "$c" ]] || continue
+        script="${c#bash }"; script="${script#\'}"; script="${script%\'}"
+        [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
+    done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
+        | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?$"))] | unique[]' "$SETTINGS")
+    remove_json="$(printf '%s\n' "${remove[@]}" | jq -R . | jq -s .)"
 
     tmp="$(mktemp "${SETTINGS}.tmp.XXXXXXXX")"
-    # Remove only our commands; users may have added siblings to the same block.
-    jq --arg w "$WATCH_CMD" --arg p "$PRECOMPACT_CMD" --arg r "$RESUME_CMD" \
-        --arg lw "$LEGACY_WATCH_CMD" --arg lp "$LEGACY_PRECOMPACT_CMD" '
+    # Remove only those commands; users may have added siblings to the same block.
+    jq --argjson rm "$remove_json" '
         if .hooks then
           .hooks |= with_entries(
             .value |= map(
-                if any(.hooks[]?; .command == $w or .command == $p or .command == $r or .command == $lw or .command == $lp) then
-                    .hooks |= map(select(.command != $w and .command != $p and .command != $r and .command != $lw and .command != $lp)) |
+                if any(.hooks[]?; .command as $c | $rm | index($c)) then
+                    .hooks |= map(select(.command as $c | ($rm | index($c)) | not)) |
                     select(.hooks | length > 0)
                 else . end
             )
           ) |
-          .hooks |= with_entries(select(.value | length > 0))
+          .hooks |= with_entries(select(.value | length > 0)) |
+          if .hooks == {} then del(.hooks) else . end
         else . end
-    ' "$SETTINGS" > "$tmp" || err "jq failed while removing hooks"
-    mv "$tmp" "$SETTINGS"
+    ' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while removing hooks"; }
+    # Write through the file: keeps a symlinked settings.json and its mode.
+    cat "$tmp" > "$SETTINGS" && rm -f -- "$tmp"
     jq empty "$SETTINGS" 2>/dev/null || err "settings.json became invalid — restore from ${BACKUP}"
-    info "Removed context-parachute hook entries."
+    if cmp -s "$SETTINGS" "$BACKUP"; then
+        rm -f -- "$BACKUP"
+        info "No context-parachute hook entries found in settings.json."
+    else
+        info "Backed up the previous settings.json -> ${BACKUP}"
+        info "Removed context-parachute hook entries."
+    fi
 else
     info "No settings.json found — nothing to unregister."
 fi

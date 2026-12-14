@@ -1,0 +1,15 @@
+{
+  "name": "erdlabs",
+  "description": "Small open-source tools for AI coding agents by erdlabs.",
+  "owner": {
+    "name": "André Semek (erdlabs)",
+    "url": "https://erdlabs.com/"
+  },
+  "plugins": [
+    {
+      "name": "context-parachute",
+      "source": "./",
+      "description": "Auto-eject session handoff: HANDOFF.md and continue prompts before the context window fills up."
+    }
+  ]
+}

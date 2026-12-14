@@ -2,7 +2,7 @@
 name: context-parachute
 description: Auto-eject session handoff. When context fills up (or on demand), write cross-agent continuation artifacts — HANDOFF.md, ready-to-paste continue prompts, and an AGENTS.md block — so any agent (Codex, Gemini, OpenCode, Cursor, or a fresh Claude session) can pick up the work with full context. Use when the context-parachute watcher injects a CONTEXT-PARACHUTE directive, when the user asks to hand off / eject / parachute the session, or before a /clear on a long task.
 metadata:
-  version: "1.4.1"
+  version: "1.5.0"
 ---
 
 # context-parachute
@@ -16,14 +16,21 @@ Write everything in **English** (persisted artifacts are English regardless of t
 chat language). Be concrete: real file paths, real decisions, real failed
 approaches. A vague handoff is worse than none.
 
+**Never write secrets.** No API keys, tokens, passwords, cookies, private keys,
+connection strings or `.env` values, even if they appeared in the session. Name
+the variable or file instead (`set OPENAI_API_KEY`, `see .env`). The artifacts
+are plain project files and often end up in git.
+
 ## Config
 
 Start with `output_dir: .parachute`, `update_agents_md: true`, and
 `create_agents_md: false`. Merge the global `parachute.json` from
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`, then `.parachute/config.json` in the working
 project; a project file overrides only the keys it supplies. Use JSON booleans
-for the AGENTS.md switches and a non-empty string for `output_dir`. Warn and
-ignore invalid configuration; saving context must not block the task.
+for the AGENTS.md switches. `output_dir` must be a relative path inside the
+project (letters, digits, `.`, `_`, `-`, `/`; no `..`, no leading `/`); treat any
+other value as invalid. Warn and ignore invalid configuration; saving context
+must not block the task.
 
 ## Provenance
 

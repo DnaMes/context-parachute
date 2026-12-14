@@ -1,14 +1,50 @@
 # context-parachute 🪂
 
-**Auto-eject session handoff for AI coding agents.**
+[![CI](https://github.com/DnaMes/context-parachute/actions/workflows/ci.yml/badge.svg)](https://github.com/DnaMes/context-parachute/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/DnaMes/context-parachute)](https://github.com/DnaMes/context-parachute/releases)
 
-When Claude Code's context window fills up, context-parachute automatically writes
-a session summary, a `HANDOFF.md`, and ready-to-paste continuation prompts into your
-project folder. Any agent (Codex, Gemini, OpenCode, Cursor, or a fresh Claude
-session) can then pick up the work without losing the thread.
+**Your agent writes its own handoff before the context window runs out.**
 
-No daemon, no database, no runtime dependencies beyond `bash` + `jq`. Two fail-open
-hooks and a skill.
+At 80 % context (configurable), context-parachute tells the model to write down
+what it knows while it still remembers: the goal, what worked, what failed and
+why, the decisions, and the next concrete step. The result is a `HANDOFF.md` and
+ready-to-paste continue prompts in your project folder. A fresh Claude session,
+Codex, Cursor, Gemini CLI or any other agent can pick up from there.
+
+- **Before, not after.** Auto-compaction summarises after the fact and drops the
+  details that matter. The parachute opens while there is still room.
+- **Any agent.** Plain Markdown files plus an `AGENTS.md` block that Codex and
+  OpenCode read at startup. Hooks for Claude Code, Codex, Pi, Gemini CLI, Cursor and agy.
+- **Small and safe.** `bash` + `jq`, no daemon, no database, no network calls.
+  Every hook is fail-open: an internal error never blocks your session.
+
+## Quick start
+
+**Claude Code plugin** (recommended):
+
+```text
+/plugin marketplace add DnaMes/context-parachute
+/plugin install context-parachute@erdlabs
+```
+
+That registers the watcher, the pre-compaction snapshot and the resume card, plus
+the handoff skill. Needs `bash` and `jq` on your `PATH`.
+
+**Script install** (same hooks, adds `--doctor`, the optional `PostToolUse`
+watcher and the other hosts):
+
+```bash
+git clone https://github.com/DnaMes/context-parachute.git
+cd context-parachute && ./install.sh
+```
+
+Use one of the two, not both, or every hook runs twice.
+
+**Run it by hand** at any time: ask the agent to "parachute this session" or
+invoke the `context-parachute` skill.
+
+On a 1M-token session, set `"context_window": 1000000` (see [Configuration](#configuration)).
 
 ## The problem
 
@@ -17,8 +53,7 @@ or a tool switch: failed approaches, the next concrete action, and the reasons
 behind decisions. context-parachute asks the model to save those details while
 there is still room to do so, with a default threshold of 80%.
 
-The handoff stays in ordinary project files that another agent can read. Hooks
-currently automate the Claude Code side; the skill and artifacts are portable.
+The handoff stays in ordinary project files that another agent can read.
 
 ## How it works
 
@@ -85,13 +120,31 @@ automatically committed nor gitignored; you decide what to track or share.
 
 ## Install
 
-Requires `bash` and `jq`.
+Requires `bash` and `jq` (macOS: `brew install jq`; Debian/Ubuntu: `apt install jq`).
+Windows is not tested; WSL is the most likely path.
+
+### As a Claude Code plugin
+
+```text
+/plugin marketplace add DnaMes/context-parachute
+/plugin install context-parachute@erdlabs
+```
+
+The plugin registers `UserPromptSubmit` (watcher), `PreCompact` (snapshot) and
+`SessionStart` with matcher `compact` (resume card), and ships the skill as
+`context-parachute:context-parachute`. Update with `/plugin update`, remove with
+`/plugin uninstall context-parachute@erdlabs`. Configuration works the same way
+as below.
+
+### With the install script
 
 ```bash
 git clone https://github.com/DnaMes/context-parachute.git
 cd context-parachute
 ./install.sh
 ```
+
+If you switch from the script to the plugin, run `./uninstall.sh` first.
 
 The installer:
 
@@ -162,7 +215,7 @@ and leaves the previous valid values in place.
 | `context_window` | `200000` | Positive integer up to 1,000,000,000: token budget to measure against. |
 | `update_agents_md` | `true` | Maintain the marker-delimited `AGENTS.md` block. |
 | `create_agents_md` | `false` | Create `AGENTS.md` if it doesn't exist yet. |
-| `output_dir` | `.parachute` | Non-empty path without control characters for `continue*.md` and `emergency.md`. |
+| `output_dir` | `.parachute` | Relative path inside the project for `continue*.md` and `emergency.md`: letters, digits, `.`, `_`, `-`, `/`; no `..`, no leading `/`. Other values are ignored with a warning. |
 
 ### 1M-context sessions
 
@@ -188,8 +241,9 @@ used as the window; an explicit config value always wins.
 If no window is configured (no `context_window`, no env var) and observed tokens
 exceed the 200000 default, the window is evidently larger: the watcher assumes
 1000000 for that check and says so in a one-line `WARN:` on stderr. An explicitly
-configured window is never overridden. This removes the false "parachute at 16%"
-on 1M sessions, but setting `context_window` stays the reliable way.
+configured window is never overridden. This keeps the advisories sensible past
+200k tokens, but the handoff request itself has already fired at 160k tokens
+(16% of 1M) by then, so on 1M sessions setting `context_window` is required.
 
 ## Other tools
 
@@ -200,11 +254,13 @@ skipped by `all`).
 
 | Tool | Mechanism | Watcher | PreCompact snapshot | Resume card | Verified |
 |---|---|---|---|---|---|
+| Claude Code | plugin, or `install.sh` into `settings.json` | prompt (+ tool with `--with-posttool`) | yes | yes (SessionStart `compact`) | live: plugin session wrote all artifacts (2026-12-14) |
 | Codex | `~/.codex/hooks.json`, core hooks directly | prompt + tool | yes | yes (SessionStart `compact`) | hook fires, rollout parsed; model-side injection NOT VERIFIED |
-| Pi | extension `~/.pi/agent/extensions/context-parachute.ts` | prompt + turn end | yes | yes (next turn) | live: directive reached the model (`tests/pi-extension-smoke.sh`) |
+| Pi | extension `~/.pi/agent/extensions/context-parachute.ts` (omp: `~/.omp/agent/...`) | prompt + turn end | yes | yes (next turn) | live: directive reached the model (`tests/pi-extension-smoke.sh`) |
 | Gemini CLI | `~/.gemini/settings.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only |
 | Cursor | `~/.cursor/hooks.json` via `hooks/parachute-host.sh` | prompt + tool | yes | at next prompt | unit tests only; hooks did not fire in `cursor-agent -p` |
-| agy | `~/.gemini/config/hooks.json` via `hooks/parachute-host.sh` | per model call (30 s throttle) | no (no event) | after a checkpoint | parser verified on a real transcript; hook NOT run live |
+| agy (Antigravity CLI) | `~/.gemini/config/hooks.json` via `hooks/parachute-host.sh` | per model call (30 s throttle) | no (no event) | after a checkpoint | parser verified on a real transcript; hook NOT run live |
+| OpenCode | adapter `hooks/parachute-host.sh opencode` (events `context`, `compact`); no installer yet, wire it from an OpenCode plugin | per model request (throttled) | yes | at next request | unit tests only |
 
 - **Codex** requires a one-time trust: run `/hooks` in Codex and trust the new entries.
 - Non-Claude hosts get "read and follow `skill/SKILL.md`" in the directive instead of
@@ -214,9 +270,35 @@ skipped by `all`).
 - Environment: `PARACHUTE_HOST` (set by the adapters), `PARACHUTE_CONTEXT_WINDOW`
   (adapter-supplied window), `PARACHUTE_GEMINI_WINDOW` (default 524288, the auto-compress
   point), `PARACHUTE_AGY_WINDOW` (default 250000, the observed checkpoint size). The
-  config `window` still wins over all of them.
+  config `context_window` still wins over all of them.
 - Hosts without a post-compaction injection event get a `<session>.compacted` marker;
   the next prompt event injects the resume card.
+
+## Privacy and security
+
+- **No network, no telemetry.** The hooks read the tail of the session transcript
+  and write only: marker files in a private per-user directory
+  (`$TMPDIR/context-parachute-<uid>`, mode 0700), a compaction log under
+  `${XDG_STATE_HOME:-~/.local/state}/context-parachute/`, and `emergency.md` in your
+  project. The handoff files are written by the model itself.
+- **Secrets.** The skill tells the model never to copy keys, tokens or `.env`
+  values into the handoff. Still read a handoff before you commit it, and add
+  `HANDOFF.md` and `.parachute/` to `.gitignore` if you do not want them tracked.
+  The `AGENTS.md` block is usually committed: set `"update_agents_md": false` if
+  that file is public and your sessions are not.
+- **Cloned repositories.** A project's `.parachute/config.json` is treated as
+  untrusted: `output_dir` must stay inside the project, and the resume card marks
+  injected file content as notes, not instructions.
+
+Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
+## Requirements
+
+- `bash` and `jq` (1.6 or newer recommended); `git` for the snapshot.
+- Claude Code with hook support (stdin JSON hooks, v2.1.187 or newer); plugin
+  install needs a Claude Code version with `/plugin`.
+- Tested in CI on Linux. macOS (bash 3.2, BSD tools) runs in CI as an
+  experimental job. Windows is not tested.
 
 ## Related tools
 
@@ -235,8 +317,8 @@ concrete ideas worth evaluating; no exclusivity claim is made.
 - `emergency.md` is the latest automatic snapshot, replaced atomically. Concurrent
   sessions in one directory can replace each other's snapshots; session-specific
   history is not implemented.
-- Handoff/advisory markers remain one-shot per session, including after compaction.
-  A long session may therefore need a manual handoff later.
+- Handoff/advisory markers are one-shot per session until the next compaction,
+  which re-arms them. Between two compactions there is one handoff request.
 - Non-Claude tools are supported through `install-host.sh` (see "Other tools") with
   the verification levels listed there. Cursor, Gemini CLI and agy hooks have not been
   observed firing in a live session; agy has no PreCompact event, so no emergency
@@ -265,7 +347,7 @@ Legacy skills without metadata can use a concrete watcher version; otherwise the
 report `version unavailable`. Existing historical artifacts are not restamped.
 To cut a release:
 
-1. Bump [`VERSION`](VERSION) and `metadata.version` in [`skill/SKILL.md`](skill/SKILL.md).
+1. Bump [`VERSION`](VERSION), `metadata.version` in [`skill/SKILL.md`](skill/SKILL.md) and `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json).
 2. Move the `[Unreleased]` notes into a new dated section in [`CHANGELOG.md`](CHANGELOG.md).
 3. `git tag -a "v$(cat VERSION)" -m "context-parachute v$(cat VERSION)"` — the test suite asserts VERSION, CHANGELOG top, and tag all match.
 

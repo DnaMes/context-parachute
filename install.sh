@@ -1,7 +1,7 @@
 #!/bin/bash
 # context-parachute — installer.
 #
-# Registers the two hooks in ~/.claude/settings.json (APPENDING blocks, never
+# Registers the hooks in ~/.claude/settings.json (APPENDING blocks, never
 # clobbering existing ones), symlinks the skill, and seeds the global config.
 # Idempotent: re-running skips entries that already point at this clone.
 #
@@ -10,6 +10,7 @@
 #                                 (covers long tool loops without prompts)
 #   ./install.sh --with-resume    also register the SessionStart(compact) resume card hook
 #   ./install.sh --doctor         read-only health check, changes nothing
+#   ./install.sh --help           this text
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,7 +36,8 @@ for arg in "$@"; do
         --doctor) DOCTOR=1 ;;
         --with-posttool) WITH_POSTTOOL=1 ;;
         --with-resume) WITH_RESUME=1 ;;
-        *) err "unknown option: ${arg} (use --doctor, --with-posttool or --with-resume)" ;;
+        -h|--help) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) err "unknown option: ${arg} (use --doctor, --with-posttool, --with-resume or --help)" ;;
     esac
 done
 
@@ -141,7 +143,10 @@ jq empty "$SETTINGS" 2>/dev/null || err "existing ${SETTINGS} is not valid JSON;
 
 BACKUP="$(mktemp "${SETTINGS}.bak.XXXXXXXX")"
 cp "$SETTINGS" "$BACKUP"
-info "Backed up settings.json -> ${BACKUP}"
+
+# Write through the existing file instead of replacing it: keeps a symlinked
+# settings.json (dotfiles managers) and its file mode intact.
+write_settings() { cat "$1" > "$SETTINGS" && rm -f -- "$1"; }
 
 # --- append hook blocks idempotently ----------------------------------------
 # Adds a {matcher,hooks:[{type,command,timeout?}]} block to an event array only
@@ -159,8 +164,8 @@ append_hook() {
             "matcher": $matcher,
             "hooks": [ ({ "type": "command", "command": $cmd } + (if $timeout > 0 then {"timeout": $timeout} else {} end)) ]
         }] end
-    ' "$SETTINGS" > "$tmp" || err "jq failed while registering ${event} hook"
-    mv "$tmp" "$SETTINGS"
+    ' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while registering ${event} hook"; }
+    write_settings "$tmp"
 }
 
 # Migrate the exact commands written by older releases before appending.
@@ -177,8 +182,8 @@ jq --arg w "$WATCH_CMD" --arg p "$PRECOMPACT_CMD" \
             ) else . end
         ))
     else . end
-' "$SETTINGS" > "$tmp" || err "jq failed while migrating hook commands"
-mv "$tmp" "$SETTINGS"
+' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while migrating hook commands"; }
+write_settings "$tmp"
 append_hook "UserPromptSubmit" "$WATCH_CMD" 5
 append_hook "PreCompact" "$PRECOMPACT_CMD" 5
 info "Registered watcher and snapshot hooks (timeout 5s, idempotent)."
@@ -192,6 +197,12 @@ if (( WITH_RESUME )); then
 fi
 
 jq empty "$SETTINGS" 2>/dev/null || err "settings.json became invalid after edit — restore from ${BACKUP}"
+if cmp -s "$SETTINGS" "$BACKUP"; then
+    rm -f -- "$BACKUP"
+    info "settings.json unchanged (already registered), no backup kept."
+else
+    info "Backed up the previous settings.json -> ${BACKUP}"
+fi
 
 # --- symlink skill ----------------------------------------------------------
 if [[ -L "$SKILL_LINK" || -e "$SKILL_LINK" ]]; then

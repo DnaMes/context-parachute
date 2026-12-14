@@ -41,7 +41,9 @@ SESSION_ID="$(printf '%s' "$STDIN_JSON" | jq -r '.session_id // empty' 2>/dev/nu
 if [[ "$SESSION_ID" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]; then
     # After a compaction the context is small again: the watcher must warn anew
     # instead of staying silent for the rest of the session.
-    rm -f -- "${TMPDIR:-/tmp}/context-parachute/${SESSION_ID}".fired "${TMPDIR:-/tmp}/context-parachute/${SESSION_ID}".warn* "${TMPDIR:-/tmp}/context-parachute/${SESSION_ID}".remind 2>/dev/null || true
+    if MARKERS="$(parachute_state_dir)"; then
+        rm -f -- "${MARKERS}/${SESSION_ID}".fired "${MARKERS}/${SESSION_ID}".warn* "${MARKERS}/${SESSION_ID}".remind 2>/dev/null || true
+    fi
     # `install.sh --doctor` compares these levels with the configured window.
     TRANSCRIPT="$(printf '%s' "$STDIN_JSON" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
     LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/context-parachute"

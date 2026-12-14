@@ -42,7 +42,7 @@ SESSION_ID="$(printf '%s' "$STDIN_JSON" | jq -r '.session_id // empty' 2>/dev/nu
 [[ -r "$TRANSCRIPT" ]] || { warn "transcript not readable: $TRANSCRIPT"; exit 0; }
 [[ "$SESSION_ID" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]] || { warn "missing or invalid session_id"; exit 0; }
 
-MARKER_DIR="${TMPDIR:-/tmp}/context-parachute"
+MARKER_DIR="$(parachute_state_dir)" || { warn "marker directory unavailable or not private"; exit 0; }
 
 # PostToolUse: the same watcher covers long tool loops where no prompt arrives.
 # Its stdout is not injected as context, so re-run ourselves and wrap the text as
@@ -86,8 +86,7 @@ load_config() {
             type == "number" and . == floor and . >= 1 and . <= 100) else true end) and
         (if has("context_window") then (.context_window |
             type == "number" and . == floor and . >= 1 and . <= 1000000000) else true end) and
-        (if has("output_dir") then (.output_dir |
-            type == "string" and length > 0 and (explode | all(.[]; . >= 32 and . != 127))) else true end)
+        (if has("output_dir") then (.output_dir | '"${PARACHUTE_OUTDIR_OK}"') else true end)
     ' "$file" >/dev/null 2>&1; then
         warn "invalid config, ignoring: $file"
         return 0

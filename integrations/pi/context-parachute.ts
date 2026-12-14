@@ -12,6 +12,7 @@
  *
  * Install (the symlink is resolved to the repo file at load time):
  *   ln -s <repo>/integrations/pi/context-parachute.ts ~/.pi/agent/extensions/context-parachute.ts
+ *   (omp: ~/.omp/agent/extensions/; `install-host.sh pi` picks the right one)
  *
  * FAIL-OPEN: every handler swallows its errors and never cancels a compaction.
  */

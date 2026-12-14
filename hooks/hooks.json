@@ -1,0 +1,14 @@
+{
+  "description": "context-parachute: context watcher, pre-compaction snapshot, resume card after compaction",
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/parachute-watch.sh", "timeout": 5 } ] }
+    ],
+    "PreCompact": [
+      { "hooks": [ { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/parachute-precompact.sh", "timeout": 5 } ] }
+    ],
+    "SessionStart": [
+      { "matcher": "compact", "hooks": [ { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/parachute-resume.sh", "timeout": 5 } ] }
+    ]
+  }
+}
