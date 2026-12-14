@@ -741,19 +741,20 @@ printf '%s\n' '{"context-parachute":{"PreInvocation":[{"type":"command","command
 out="$(ih --uninstall agy)"
 [[ "$out" == *"another clone"* ]] && jq -e 'has("context-parachute")' "${ih_home}/.gemini/config/hooks.json" >/dev/null \
     && ok "agy uninstall keeps an entry owned by another clone" || bad "agy uninstall keeps an entry owned by another clone"
-# The same clone reached through a symlink is one installation, not two (#6); the alias has a space.
-ih_alias="$(mktemp -d)/clone link"; ln -s "$REPO_DIR" "$ih_alias"
+# The same clone reached through a symlink is one installation, not two (#6); the alias has a space and an apostrophe.
+ih_alias="$(mktemp -d)/clone's link"; ln -s "$REPO_DIR" "$ih_alias"
 ih_count() { jq --arg a "$1" '[.. | objects | .command? | strings | select(contains($a))] | length' "${ih_home}/.codex/hooks.json"; }
+ih_qalias="$(printf '%s' "${ih_alias}/hooks/" | jq -Rrs @sh)"; ih_qalias="${ih_qalias%\'}"  # as written in a command
 ih_alias_install() { HOME="$ih_home" bash "${ih_alias}/install-host.sh" codex >/dev/null 2>&1; }
 printf '%s\n' '{"hooks":{}}' > "${ih_home}/.codex/hooks.json"
-ih_alias_install && [[ "$(ih_count "${ih_alias}/hooks/")" == 4 ]] && ok "install through a symlinked path with a space registers 4 hooks" \
+ih_alias_install && [[ "$(ih_count "$ih_qalias")" == 4 ]] && ok "install through a symlinked path with a space registers 4 hooks" \
     || bad "install through a symlinked path with a space registers 4 hooks"
 out="$(ih --doctor codex)"; [[ "$out" == *"ok    codex: 4 hook"* ]] && ok "doctor from the real path counts the alias entries" || bad "doctor from the real path counts the alias entries"
 ih --uninstall codex >/dev/null
 [[ "$(jq -c . "${ih_home}/.codex/hooks.json")" == '{"hooks":{}}' ]] && ok "uninstall from the real path removes the alias entries" \
     || bad "uninstall from the real path removes the alias entries"
 ih_alias_install; ih codex >/dev/null
-[[ "$(ih_count "${ih_alias}/hooks/")" == 0 && "$(ih_count "/hooks/parachute-")" == 4 ]] && ok "install-host replaces this clone's entries under a symlinked path (#6)" \
+[[ "$(ih_count "$ih_qalias")" == 0 && "$(ih_count "/hooks/parachute-")" == 4 ]] && ok "install-host replaces this clone's entries under a symlinked path (#6)" \
     || bad "install-host replaces this clone's entries under a symlinked path (#6)"
 rm -rf "$(dirname "$ih_alias")"
 ih --bogus >/dev/null && bad "install-host rejects unknown arguments" || ok "install-host rejects unknown arguments"

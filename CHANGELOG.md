@@ -20,6 +20,8 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 - `install-host.sh` treats a clone reached through a symlinked path as the same
   installation: install replaces those entries instead of adding a second set (every
   hook ran twice), and uninstall and `--doctor` see them too (#6).
+- `install-host.sh` also recognises its entries when the clone path holds a space or an
+  apostrophe (the path is matched as written in the shell-quoted command).
 
 ### Changed
 

@@ -65,15 +65,20 @@ JQ
 
 # matches FILE -> JSON array of command prefixes that mean "this clone": our own path plus every
 # other path in FILE whose hooks directory resolves to the same place (a symlinked clone, #6).
+# A prefix as written in a command: raw (bare paths) and @sh-quoted without the closing quote
+# (a path holding an apostrophe is stored as '...'\''...').
+prefix_forms() { local e; e="$(q "$1")"; printf '%s\n%s\n' "$1" "${e%\'}"; }
+
 matches() {
     local p d
     {
-        printf '%s\n' "$MATCH"
-        [[ -f "$1" ]] && jq -r "$SCRIPT_PATHS_JQ" "$1" 2>/dev/null \
-            | while IFS= read -r p; do
+        prefix_forms "$MATCH"
+        if [[ -f "$1" ]]; then
+            jq -r "$SCRIPT_PATHS_JQ" "$1" 2>/dev/null | while IFS= read -r p; do
                 d="${p%/parachute-*}"
-                [[ -d "$d" && "$(CDPATH='' cd -P -- "$d" 2>/dev/null && pwd)" == "$PHYS_HOOKS" ]] && printf '%s\n' "${d}/parachute-"
+                if [[ -d "$d" && "$(CDPATH='' cd -P -- "$d" 2>/dev/null && pwd)" == "$PHYS_HOOKS" ]]; then prefix_forms "${d}/parachute-"; fi
             done
+        fi
     } | jq -R . | jq -sc 'unique'
 }
 
