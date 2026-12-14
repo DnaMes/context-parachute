@@ -37,8 +37,8 @@ if [[ -f "$SETTINGS" ]]; then
         # Only a single `bash <path>` or `bash '<path>'` invocation gets here.
         script="${c#bash }"; script="${script#\'}"; script="${script%\'}"
         [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
-    done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
-        | select(test("\\Abash (\u0027/[^\u0027\\s]*\u0027|/[^\\s;&|<>`$\u0027\"]+)\\z"))
+    done < <(jq -r '[.hooks // {} | .[] | arrays | .[] | objects | .hooks? | arrays | .[] | .command? | strings
+        | select(test("\\Abash (\u0027/[^\u0027\\s]*\u0027|/[^\\s;&|<>`$\u0027\"*?\\[]+)\\z"))
         | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?\\z"))] | unique[]' "$SETTINGS")
     remove_json="$(printf '%s\n' "${remove[@]}" | jq -R . | jq -s .)"
 
