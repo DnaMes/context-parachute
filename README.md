@@ -215,7 +215,7 @@ and leaves the previous valid values in place.
 | `context_window` | `200000` | Positive integer up to 1,000,000,000: token budget to measure against. |
 | `update_agents_md` | `true` | Maintain the marker-delimited `AGENTS.md` block. |
 | `create_agents_md` | `false` | Create `AGENTS.md` if it doesn't exist yet. |
-| `output_dir` | `.parachute` | Relative path inside the project for `continue*.md` and `emergency.md`: letters, digits, `.`, `_`, `-`, `/`; no `..`, no leading `/`. Other values are ignored with a warning. |
+| `output_dir` | `.parachute` | Relative path inside the project for `continue*.md` and `emergency.md`: letters, digits, `.`, `_`, `-`, `/`; no `.` or `..` component, no leading `/`, no symlink on the path. Other values are ignored with a warning. |
 
 ### 1M-context sessions
 
@@ -287,8 +287,10 @@ skipped by `all`).
   The `AGENTS.md` block is usually committed: set `"update_agents_md": false` if
   that file is public and your sessions are not.
 - **Cloned repositories.** A project's `.parachute/config.json` is treated as
-  untrusted: `output_dir` must stay inside the project, and the resume card marks
-  injected file content as notes, not instructions.
+  untrusted: `output_dir` must stay inside the project, no hook writes or reads
+  through a symlink the repository planted (the watcher then sends no handoff
+  request, and the skill skips such a file), and the resume card marks injected
+  file content as notes, not instructions.
 
 Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 

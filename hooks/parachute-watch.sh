@@ -111,8 +111,11 @@ load_config() {
 }
 load_config "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/parachute.json"
 load_config "$(pwd)/.parachute/config.json"
-# Never direct the agent to write through a symlink a cloned repository committed.
-parachute_no_symlink_path "$OUTPUT_DIR" || { warn "output dir path contains a symlink, no handoff directive: $OUTPUT_DIR"; exit 0; }
+# Never direct the agent to write through a symlink a cloned repository committed:
+# not the output dir, and not any file the handoff writes.
+for target in "$OUTPUT_DIR" "${OUTPUT_DIR%/}/continue.md" "${OUTPUT_DIR%/}/continue-claude.md" HANDOFF.md AGENTS.md; do
+    parachute_no_symlink_path "$target" || { warn "handoff target is or runs through a symlink, no handoff directive: $target"; exit 0; }
+done
 # No configured window: the host's own window is the effective one. Precedence:
 # config > PARACHUTE_CONTEXT_WINDOW (set by a host adapter) > Claude Code's
 # auto-compact window > the window recorded in the transcript (Codex) > default.

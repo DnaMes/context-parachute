@@ -38,7 +38,7 @@ if [[ -f "$SETTINGS" ]]; then
         script="${c#bash }"; script="${script#\'}"; script="${script%\'}"
         [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
     done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
-        | select(test("\\Abash (\u0027/[^\u0027]*\u0027|/[^ ;&|<>`$\u0027\"]+)\\z"))
+        | select(test("\\Abash (\u0027/[^\u0027\\s]*\u0027|/[^\\s;&|<>`$\u0027\"]+)\\z"))
         | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?\\z"))] | unique[]' "$SETTINGS")
     remove_json="$(printf '%s\n' "${remove[@]}" | jq -R . | jq -s .)"
 
@@ -47,14 +47,14 @@ if [[ -f "$SETTINGS" ]]; then
     jq --argjson rm "$remove_json" '
         if .hooks then
           .hooks |= with_entries(
-            .value |= map(
+            if (.value | type) != "array" then . else .value |= map(
                 if any(.hooks[]?; .command as $c | $rm | index($c)) then
                     .hooks |= map(select(.command as $c | ($rm | index($c)) | not)) |
                     select(.hooks | length > 0)
                 else . end
-            )
+            ) end
           ) |
-          .hooks |= with_entries(select(.value | length > 0)) |
+          .hooks |= with_entries(select((.value | type) != "array" or (.value | length > 0))) |
           if .hooks == {} then del(.hooks) else . end
         else . end
     ' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while removing hooks"; }

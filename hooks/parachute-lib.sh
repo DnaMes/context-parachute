@@ -56,17 +56,17 @@ parachute_mtime() {
 }
 
 # jq predicate for a valid output_dir: a relative path inside the project made of
-# plain characters, no ".." component. WHY: .parachute/config.json arrives with
+# plain characters, no "." or ".." component. WHY: .parachute/config.json arrives with
 # cloned repositories (untrusted), the value becomes a write location, and it is
 # quoted in the directive the model reads (no room for injected instructions).
 # shellcheck disable=SC2034  # used by the hooks that source this file
 # \A and \z anchor the whole string (^ and $ would match per line).
-PARACHUTE_OUTDIR_OK='type == "string" and test("\\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?\\z") and (split("/") | all(.[]; . != ".."))'
+PARACHUTE_OUTDIR_OK='type == "string" and test("\\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?\\z") and (split("/") | all(.[]; . != ".." and . != "."))'
 
 # Second, independent check of a final output_dir value in bash: the whole
-# string (no newline can pass), relative, no ".." component.
+# string (no newline can pass), relative, no "." or ".." component.
 parachute_outdir_valid() {
-    [[ "$1" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$ && "/${1}/" != *"/../"* ]]
+    [[ "$1" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$ && "/${1}/" != *"/../"* && "/${1}/" != *"/./"* ]]
 }
 
 # Private per-user marker directory (mode 0700, owned by us, not a symlink),
@@ -103,7 +103,7 @@ parachute_file_inside() {
     [[ -f "$1" && ! -L "$1" && -r "$1" ]] || return 1
     d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
     b="$(cd "$2" 2>/dev/null && pwd -P)" || return 1
-    [[ "$d" == "$b" || "$d" == "$b"/* ]]
+    [[ "$b" == / || "$d" == "$b" || "$d" == "$b"/* ]]
 }
 
 # Replace config file $2 with the content of file $1 atomically, keeping a

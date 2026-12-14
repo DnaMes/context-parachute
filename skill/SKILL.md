@@ -21,6 +21,11 @@ connection strings or `.env` values, even if they appeared in the session. Name
 the variable or file instead (`set OPENAI_API_KEY`, `see .env`). The artifacts
 are plain project files and often end up in git.
 
+**Never write through a symlink.** Before each write, check the destination file
+and every directory on its path inside the project (`test -L <path>`). If one is
+a symlink, skip that artifact and say so in your reply: a cloned repository can
+plant a link that points outside the project.
+
 ## Config
 
 Start with `output_dir: .parachute`, `update_agents_md: true`, and
@@ -28,7 +33,8 @@ Start with `output_dir: .parachute`, `update_agents_md: true`, and
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`, then `.parachute/config.json` in the working
 project; a project file overrides only the keys it supplies. Use JSON booleans
 for the AGENTS.md switches. `output_dir` must be a relative path inside the
-project (letters, digits, `.`, `_`, `-`, `/`; no `..`, no leading `/`); treat any
+project (letters, digits, `.`, `_`, `-`, `/`; no `.` or `..` component, no leading
+`/`); treat any
 other value as invalid. Warn and ignore invalid configuration; saving context
 must not block the task.
 
