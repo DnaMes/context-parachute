@@ -51,7 +51,8 @@ export default Plugin.define({
       const key = `${model.providerID}/${model.id}`;
       if (!windows.has(key) && Date.now() - windowsLoaded > 60_000) {
         windowsLoaded = Date.now();
-        const listed: any = await ctx.model.list();
+        // bounded: a stalled lookup must not hold up the request (the adapter then uses its default window)
+        const listed: any = await Promise.race([ctx.model.list(), new Promise((done) => setTimeout(() => done(undefined), 1000))]);
         for (const m of listed?.data ?? []) if (m?.limit?.context > 0) windows.set(`${m.providerID}/${m.id}`, m.limit.context);
       }
       return windows.get(key);
@@ -88,11 +89,13 @@ export default Plugin.define({
       try {
         for await (const e of ctx.event.subscribe({ types: ["session.step.ended"], signal: stop.signal })) {
           if (e.type !== "session.step.ended") continue;
-          const { sessionID, tokens } = e.data;
-          usage.set(sessionID, {
-            input_tokens: tokens.input,
-            cache_read_tokens: tokens.cache.read,
-            cache_write_tokens: tokens.cache.write,
+          // one malformed event must not end usage tracking for the rest of the process
+          const d: any = e.data;
+          if (typeof d?.sessionID !== "string" || typeof d?.tokens?.input !== "number") continue;
+          usage.set(d.sessionID, {
+            input_tokens: d.tokens.input,
+            cache_read_tokens: d.tokens.cache?.read ?? 0,
+            cache_write_tokens: d.tokens.cache?.write ?? 0,
           });
         }
       } catch {
