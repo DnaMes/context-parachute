@@ -80,13 +80,13 @@ WARN_STAGES="50 70 85"
 load_config() {
     local file="$1"
     [[ -r "$file" ]] || return 0
-    if ! jq -e '
+    if ! jq -e -s 'length == 1 and (.[0] |
         type == "object" and
         (if has("threshold_percent") then (.threshold_percent |
             type == "number" and . == floor and . >= 1 and . <= 100) else true end) and
         (if has("context_window") then (.context_window |
             type == "number" and . == floor and . >= 1 and . <= 1000000000) else true end) and
-        (if has("output_dir") then (.output_dir | '"${PARACHUTE_OUTDIR_OK}"') else true end)
+        (if has("output_dir") then (.output_dir | '"${PARACHUTE_OUTDIR_OK}"') else true end))
     ' "$file" >/dev/null 2>&1; then
         warn "invalid config, ignoring: $file"
         return 0
@@ -97,7 +97,7 @@ load_config() {
     o="$(jq -r '.output_dir // empty'       "$file" 2>/dev/null || true)"
     [[ "$t" =~ ^[0-9]+$ ]] && THRESHOLD="$t"
     [[ "$w" =~ ^[0-9]+$ ]] && { WINDOW="$w"; WINDOW_CONFIGURED=1; }
-    [[ -n "$o" ]] && OUTPUT_DIR="$o"
+    if [[ -n "$o" ]]; then parachute_outdir_valid "$o" && OUTPUT_DIR="$o"; fi
     # MUST stay: a function returns the status of its LAST command, and under
     # `set -e` a failing function call at top level kills the script. Without
     # this, a config that omits `output_dir` (the documented, common case —

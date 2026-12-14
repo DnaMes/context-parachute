@@ -63,6 +63,12 @@ parachute_mtime() {
 # \A and \z anchor the whole string (^ and $ would match per line).
 PARACHUTE_OUTDIR_OK='type == "string" and test("\\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?\\z") and (split("/") | all(.[]; . != ".."))'
 
+# Second, independent check of a final output_dir value in bash: the whole
+# string (no newline can pass), relative, no ".." component.
+parachute_outdir_valid() {
+    [[ "$1" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$ && "/${1}/" != *"/../"* ]]
+}
+
 # Private per-user marker directory (mode 0700, owned by us, not a symlink),
 # printed on success. WHY: a shared, predictable /tmp/context-parachute could be
 # pre-created or symlinked by another local user.
@@ -126,7 +132,10 @@ parachute_output_dir() {
     local out=".parachute" cfg o
     for cfg in "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/parachute.json" "$(pwd)/.parachute/config.json"; do
         [[ -r "$cfg" ]] || continue
-        o="$(jq -r "if type == \"object\" and (.output_dir | ${PARACHUTE_OUTDIR_OK}) then .output_dir else empty end" "$cfg" 2>/dev/null || true)"
+        # -s and length == 1: a file holding several JSON documents would
+        # otherwise print several values, i.e. one multi-line path.
+        o="$(jq -r -s "if length == 1 and (.[0] | type == \"object\" and (.output_dir | ${PARACHUTE_OUTDIR_OK})) then .[0].output_dir else empty end" "$cfg" 2>/dev/null || true)"
+        parachute_outdir_valid "$o" || o=""
         if [[ -n "$o" ]]; then
             out="$o"
         elif [[ "$(jq -r 'if type == "object" and has("output_dir") then "set" else empty end' "$cfg" 2>/dev/null || true)" == "set" ]]; then

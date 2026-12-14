@@ -38,7 +38,7 @@ if [[ -f "$SETTINGS" ]]; then
         script="${c#bash }"; script="${script#\'}"; script="${script%\'}"; script="${script//\'\\\'\'/\'}"
         [[ -e "$script" ]] || { remove+=("$c"); info "Removing a stale entry: ${c}"; }
     done < <(jq -r '[.hooks // {} | .[][]?.hooks[]?.command | strings
-        | select(test("/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?$"))] | unique[]' "$SETTINGS")
+        | select(test("\\Abash \u0027?/.*/hooks/parachute-(watch|precompact|resume)\\.sh\u0027?\\z"))] | unique[]' "$SETTINGS")
     remove_json="$(printf '%s\n' "${remove[@]}" | jq -R . | jq -s .)"
 
     tmp="$(mktemp "${SETTINGS}.tmp.XXXXXXXX")"
@@ -57,8 +57,12 @@ if [[ -f "$SETTINGS" ]]; then
           if .hooks == {} then del(.hooks) else . end
         else . end
     ' "$SETTINGS" > "$tmp" || { rm -f -- "$tmp"; err "jq failed while removing hooks"; }
-    # Atomic replace that keeps a symlinked settings.json and its mode.
-    parachute_replace_file "$tmp" "$SETTINGS" || { rm -f -- "$tmp"; err "could not write ${SETTINGS}; it is unchanged or restorable from ${BACKUP}"; }
+    if [[ "$(jq -S . "$tmp")" == "$(jq -S . "$SETTINGS")" ]]; then
+        rm -f -- "$tmp"
+    else
+        # Atomic replace that keeps a symlinked settings.json and its mode.
+        parachute_replace_file "$tmp" "$SETTINGS" || { rm -f -- "$tmp"; err "could not write ${SETTINGS}; it is unchanged or restorable from ${BACKUP}"; }
+    fi
     jq empty "$SETTINGS" 2>/dev/null || err "settings.json became invalid — restore from ${BACKUP}"
     if cmp -s "$SETTINGS" "$BACKUP"; then
         rm -f -- "$BACKUP"
