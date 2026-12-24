@@ -23,7 +23,7 @@ parachute_last_usage() {
         | jq -c -R 'fromjson? | objects' 2>/dev/null \
         | jq -s -r '
             def nat: type == "number" and . >= 0 and . == floor;
-            def claude: select(.type == "assistant" and (.isSidechain != true)) | .message | objects
+            def claude: select(.type == "assistant" and (.isSidechain != true) and (.isApiErrorMessage != true)) | .message | objects
                 | select(.model != "<synthetic>")
                 | (if (.model | type) == "string" and (.model | test("^[^[:space:]]+$")) then .model else null end) as $m | .usage | objects
                 | select(.input_tokens | type == "number")
@@ -165,13 +165,14 @@ parachute_tokens() {
 # per model by /autocompact beats the general key of the same file.
 # https://code.claude.com/docs/en/model-config.md#set-the-auto-compact-window
 parachute_compact_window() {
-    local file value model="${1%\[1m\]}"
+    local file value
     value="$(parachute_tokens "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}")"
     [[ -z "$value" ]] || { printf '%s\n' "$value"; return 0; }
     for file in .claude/settings.local.json .claude/settings.json "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json"; do
         [[ -r "$file" ]] || continue
-        value="$(jq -r --arg m "$model" '
-            (.modelSettings | objects | .[$m] | objects | .autoCompactWindow) // .autoCompactWindow // empty' "$file" 2>/dev/null || true)"
+        value="$(jq -r --arg m "$1" '
+            [(.modelSettings | objects | .[$m, ($m | rtrimstr("[1m]"))] | objects | .autoCompactWindow), .autoCompactWindow]
+            | map(values) | first // empty' "$file" 2>/dev/null || true)"
         value="$(parachute_tokens "$value")"
         [[ -z "$value" ]] || { printf '%s\n' "$value"; return 0; }
     done

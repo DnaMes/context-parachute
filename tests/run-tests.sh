@@ -575,11 +575,15 @@ out="$(window_case claude-opus-5-6 500000 '{}')"
 per_model='{"autoCompactWindow":200000,"modelSettings":{"claude-opus-5-6":{"autoCompactWindow":1000000}}}'
 [[ "$(window_case claude-opus-5-6 320000 "$per_model")" != *"CONTEXT-"* ]] && ok "/autocompact size of the model beats the general key" || bad "/autocompact size of the model beats the general key"
 fires "$(window_case claude-sonnet-5-6 160000 "$per_model")" && ok "another model keeps the general key" || bad "another model keeps the general key"
+per_long='{"modelSettings":{"claude-opus-5-6[1m]":{"autoCompactWindow":200000}}}'
+fires "$(window_case 'claude-opus-5-6[1m]' 160000 "$per_long")" && fires "$(window_case 'claude-opus-5-6[1m]' 160000 "${per_long/\[1m\]/}")" \
+    && ok "a [1m] model id matches both key spellings" || bad "a [1m] model id matches both key spellings"
 fires "$(window_case claude-opus-5-6 160000 "$per_model" CLAUDE_CODE_AUTO_COMPACT_WINDOW=200k)" && ok "suffixed env window beats the settings" || bad "suffixed env window beats the settings"
 fires "$(window_case claude-opus-5-6 320000 '{"autoCompactWindow":"x","modelSettings":[]}')" && ok "malformed settings fall back to the model default" || bad "malformed settings fall back to the model default"
 
 synthetic='{"type":"assistant","isApiErrorMessage":true,"message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_read_input_tokens":0}}}'
 fires "$(WIN_APPEND="$synthetic" window_case claude-opus-5-6 330000 '{}')" && ok "an API error does not reset the measured context" || bad "an API error does not reset the measured context"
+fires "$(WIN_APPEND="${synthetic/<synthetic>/claude-opus-5-6}" window_case claude-opus-5-6 330000 '{}')" && ok "nor does one that names the real model" || bad "nor does one that names the real model"
 
 seed_home="${RUN_TMP}/seed-home"; mkdir -p "${seed_home}/.claude"
 seed="${REPO_DIR}/config/parachute.default.json"
