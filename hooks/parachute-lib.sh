@@ -1,12 +1,14 @@
 #!/bin/bash
 # context-parachute — helpers shared by the hooks (sourced, never executed).
 
-# Print "<tokens> <window>" for the last usable usage record in the transcript
-# tail (window is 0 when the transcript does not carry one), or nothing.
+# Print "<tokens> <window> [<model>]" for the last usable usage record in the transcript
+# tail (window is 0 when the transcript does not carry one; the model is only read
+# from Claude Code records), or nothing.
 # Tail-read only the last 500 lines; -R + fromjson? skips corrupt/truncated
 # lines. Three transcript formats, told apart by record shape:
 #   Claude Code  assistant record .message.usage (input + cache creation + cache
-#                read); .isSidechain==true (subagent) records are ignored.
+#                read); .isSidechain==true (subagent) records are ignored, and so is
+#                the zero-token "<synthetic>" answer written after an API error.
 #   Codex        event_msg/token_count .payload.info.last_token_usage.total_tokens
 #                (input already includes cached tokens) + .model_context_window.
 #   Pi           assistant message .message.usage (input + cacheRead + cacheWrite).
@@ -21,10 +23,12 @@ parachute_last_usage() {
         | jq -c -R 'fromjson? | objects' 2>/dev/null \
         | jq -s -r '
             def nat: type == "number" and . >= 0 and . == floor;
-            def claude: select(.type == "assistant" and (.isSidechain != true)) | .message | objects | .usage | objects
+            def claude: select(.type == "assistant" and (.isSidechain != true)) | .message | objects
+                | select(.model != "<synthetic>")
+                | (if (.model | type) == "string" and (.model | test("^[^[:space:]]+$")) then .model else null end) as $m | .usage | objects
                 | select(.input_tokens | type == "number")
                 | select([.input_tokens, (.cache_creation_input_tokens // 0), (.cache_read_input_tokens // 0)] | all(.[]; nat))
-                | {t: (.input_tokens + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)), w: 0};
+                | {t: (.input_tokens + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)), w: 0, m: $m};
             def codex: select(.type == "event_msg") | .payload | objects | select(.type == "token_count") | .info | objects
                 | select(.last_token_usage | objects | .total_tokens | nat)
                 | {t: .last_token_usage.total_tokens, w: (if (.model_context_window | nat) then .model_context_window else 0 end)};
@@ -38,7 +42,7 @@ parachute_last_usage() {
             (to_entries | map(select(.value.type == "compacted" or .value.type == "compaction" or .value.type == "CHECKPOINT"
                 or (.value.type == "system" and .value.subtype == "compact_boundary")) | .key) | last // -1) as $cut
             | [to_entries[] | select(.key > $cut) | .value | try (claude, codex, pi, gemini, agy, adapter) catch empty] | last
-            | select(. != null) | "\(.t) \(.w)"' 2>/dev/null \
+            | select(. != null) | "\(.t) \(.w)" + (if .m then " " + .m else "" end)' 2>/dev/null \
         || true
 }
 
@@ -144,4 +148,41 @@ parachute_output_dir() {
         fi
     done
     printf '%s' "$out"
+}
+
+# Token count from `200000`, `500k` or `1M`; prints nothing for anything else.
+parachute_tokens() {
+    [[ "$1" =~ ^([1-9][0-9]{0,9})([kKmM]?)$ ]] || return 0
+    case "${BASH_REMATCH[2]}" in
+        k|K) printf '%s\n' "$(( BASH_REMATCH[1] * 1000 ))" ;;
+        m|M) printf '%s\n' "$(( BASH_REMATCH[1] * 1000000 ))" ;;
+        *)   printf '%s\n' "${BASH_REMATCH[1]}" ;;
+    esac
+}
+
+# The auto-compact window the user set for Claude Code, or nothing. $1 = model id.
+# Same order as Claude Code: environment, then the settings files, where a size saved
+# per model by /autocompact beats the general key of the same file.
+# https://code.claude.com/docs/en/model-config.md#set-the-auto-compact-window
+parachute_compact_window() {
+    local file value model="${1%\[1m\]}"
+    value="$(parachute_tokens "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}")"
+    [[ -z "$value" ]] || { printf '%s\n' "$value"; return 0; }
+    for file in .claude/settings.local.json .claude/settings.json "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json"; do
+        [[ -r "$file" ]] || continue
+        value="$(jq -r --arg m "$model" '
+            (.modelSettings | objects | .[$m] | objects | .autoCompactWindow) // .autoCompactWindow // empty' "$file" 2>/dev/null || true)"
+        value="$(parachute_tokens "$value")"
+        [[ -z "$value" ]] || { printf '%s\n' "$value"; return 0; }
+    done
+    return 0
+}
+
+# Where Claude Code compacts model $1 when nobody set a window, or nothing when unknown.
+# Models with a native 1M window compact near 400K (Claude Code 2.1.334 and later).
+# https://code.claude.com/docs/en/model-config.md#default-auto-compact-thresholds
+parachute_default_window() {
+    local native='claude-((fable|mythos|opus|sonnet)-([5-9]|[1-9][0-9])|opus-4-[7-9]|haiku-(5-[5-9]|[6-9]|[1-9][0-9]))($|[^0-9])'
+    [[ "$1" =~ $native ]] || return 0
+    if [[ "${CLAUDE_CODE_DISABLE_1M_CONTEXT:-}" == 1 ]]; then echo 200000; else echo 400000; fi
 }

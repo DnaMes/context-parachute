@@ -44,7 +44,7 @@ Use one of the two, not both, or every hook runs twice.
 **Run it by hand** at any time: ask the agent to "parachute this session" or
 invoke the `context-parachute` skill.
 
-On a 1M-token session, set `"context_window": 1000000` (see [Configuration](#configuration)).
+The window is detected per model, see [Which window counts](#which-window-counts).
 
 ## The problem
 
@@ -64,7 +64,7 @@ The handoff stays in ordinary project files that another agent can read.
         ┌──────────────────────────────────┐
         │  parachute-watch.sh               │   UserPromptSubmit hook
         │  reads transcript, computes % of  │   (fail-open, bounded tail read)
-        │  the 200k window from the last    │
+        │  the window from the last         │
         │  assistant message's token usage  │
         └──────────────────────────────────┘
                           │
@@ -202,7 +202,6 @@ and leaves the previous valid values in place.
 ```json
 {
   "threshold_percent": 80,
-  "context_window": 200000,
   "update_agents_md": true,
   "create_agents_md": false,
   "output_dir": ".parachute"
@@ -212,38 +211,36 @@ and leaves the previous valid values in place.
 | Key | Default | Meaning |
 |---|---|---|
 | `threshold_percent` | `80` | Integer 1–100: fire when context reaches this % of the window. |
-| `context_window` | `200000` | Positive integer up to 1,000,000,000: token budget to measure against. |
+| `context_window` | detected | Positive integer up to 1,000,000,000: token budget to measure against. Overrides the detection. |
 | `update_agents_md` | `true` | Maintain the marker-delimited `AGENTS.md` block. |
 | `create_agents_md` | `false` | Create `AGENTS.md` if it doesn't exist yet. |
 | `output_dir` | `.parachute` | Relative path inside the project for `continue*.md` and `emergency.md`: letters, digits, `.`, `_`, `-`, `/`; no `.` or `..` component, no leading `/`, no symlink on the path. Other values are ignored with a warning. |
 
-### 1M-context sessions
+### Which window counts
 
-`context_window` defaults to `200000`. Set it to the actual window of your session.
-**If you run a 1M-context session, you must set
-`context_window: 1000000`** — the watcher cannot reliably detect the real window
-from the transcript (the model string doesn't carry it, and inferring it from
-observed tokens is circular at the trigger threshold). Left at the default on a
-1M session, the parachute fires at ~16% actual fill instead of 80%.
+The percentage is measured against the point where your tool compacts, not against
+the size of the model. Current Claude models hold 1M tokens, but Claude Code
+[compacts them near 400K](https://code.claude.com/docs/en/model-config.md#default-auto-compact-thresholds)
+by default, so 80% means about 320K tokens. The first match wins:
 
-Set it globally if you run 1M by default (`~/.claude/parachute.json`), or
-per-project via `.parachute/config.json`:
+1. `context_window` in your config
+2. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`200000`, `500k`, `1M`)
+3. the size you saved with `/autocompact` (`modelSettings` for the current model), else
+   `autoCompactWindow`: project settings first, then your user settings
+4. the window in the transcript (Codex)
+5. 400000 for Claude models with a native 1M window (Opus 4.7 and later, Sonnet 5 and
+   later, Haiku 5.5, Fable), or 200000 with `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`
+6. 200000
 
-```json
-{
-  "context_window": 1000000
-}
-```
+If an undeclared session is already past its window (you resumed a longer one, for
+example), the watcher measures against 1M and says so on stderr.
 
-Without a configured `context_window`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or `autoCompactWindow` in `settings.json` (if set) is
-used as the window; an explicit config value always wins.
-
-If no window is configured (no `context_window`, no env var) and observed tokens
-exceed the 200000 default, the window is evidently larger: the watcher assumes
-1000000 for that check and says so in a one-line `WARN:` on stderr. An explicitly
-configured window is never overridden. This keeps the advisories sensible past
-200k tokens, but the handoff request itself has already fired at 160k tokens
-(16% of 1M) by then, so on 1M sessions setting `context_window` is required.
+Set `context_window` yourself when you start Claude Code with `--autocompact`
+(a hook cannot see that flag), run Sonnet 4.6 or Opus 4.6 with extended context, use a
+Claude Code version before 2.1.334 (it compacts near 1M), or use a gateway model with
+a different size. Do not set it to `1000000` only because the model holds that much:
+at 80% the request would come at 800K, long after the compaction. `./install.sh
+--doctor` prints the window in effect.
 
 ## Other tools
 

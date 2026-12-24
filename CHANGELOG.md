@@ -11,6 +11,24 @@ The top entry here, the `VERSION` file, and the latest git tag always match —
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
+### Fixed
+
+- The window is right for current Claude models without any configuration (#7). They hold 1M
+  tokens and Claude Code compacts them near 400K, but the watcher assumed 200K and asked for the
+  handoff at 160K. It now takes the window from the model in the transcript.
+- A size saved with `/autocompact` is read per model (`modelSettings`), project settings are read
+  too, and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` accepts `500k` and `1M`.
+- The installer no longer pins `context_window` to 200000. Running it again removes that value
+  from a config that is still the untouched old default; an edited config stays as it is.
+- An API error no longer resets the measured context to zero.
+
+### Changed
+
+- README: do not set `context_window` to 1000000 for a 1M model. The request would come at 800K,
+  after Claude Code has already compacted.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

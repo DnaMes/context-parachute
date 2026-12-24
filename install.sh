@@ -93,14 +93,21 @@ doctor() {
             info "warn  invalid config: ${cfg}"
         fi
     done
-    sw="$(jq -r '.autoCompactWindow // empty' "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json" 2>/dev/null || true)"
-    (( configured )) || { [[ "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-$sw}" =~ ^[1-9][0-9]*$ ]] && w="${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-$sw}"; }
-    info "info  effective context window: ${w}"
+    if (( ! configured )); then
+        # A size saved for one model by /autocompact only shows up in that model's sessions.
+        sw="$(parachute_compact_window "")"
+        [[ -n "$sw" ]] && { w="$sw"; configured=1; }
+    fi
+    if (( configured )); then
+        info "info  effective context window: ${w}"
+    else
+        info "info  effective context window: automatic, by model ($(parachute_default_window claude-opus-5-5) on models with a native 1M window, otherwise 200000)"
+    fi
 
     # The last AUTO compaction shows where this machine really compacts.
     tokens="$(awk -F'\t' '$3 == "auto" && $4 ~ /^[0-9]+$/ {t = $4} END {print t}' \
         "${XDG_STATE_HOME:-${HOME}/.local/state}/context-parachute/compactions.log" 2>/dev/null || true)"
-    if [[ "$tokens" =~ ^[0-9]+$ ]]; then
+    if (( configured )) && [[ "$tokens" =~ ^[0-9]+$ ]]; then
         pct=$(( tokens * 100 / w ))
         if (( pct < 60 )); then
             info "warn  last auto-compaction was at ${tokens} tokens = ${pct}% of the window: context_window is probably too large (set ~${tokens}/0.9 or CLAUDE_CODE_AUTO_COMPACT_WINDOW), the watcher would stay silent"
@@ -214,7 +221,13 @@ else
 fi
 
 # --- seed global config -----------------------------------------------------
-if [[ -f "$CONFIG_DEST" ]]; then
+# Up to v1.6.0 the seeded file pinned context_window to 200000, which switches the
+# detection off. Drop the key only when the file is still exactly that seed.
+if [[ -f "$CONFIG_DEST" && ! -L "$CONFIG_DEST" ]] && jq -e --slurpfile seed "${REPO_DIR}/config/parachute.default.json" \
+        '. == ($seed[0] + {context_window: 200000})' "$CONFIG_DEST" >/dev/null 2>&1; then
+    cp "${REPO_DIR}/config/parachute.default.json" "$CONFIG_DEST"
+    info "Config at ${CONFIG_DEST}: removed the old default context_window, the window is now detected per model."
+elif [[ -f "$CONFIG_DEST" ]]; then
     info "Config already exists at ${CONFIG_DEST} — leaving as-is."
 else
     cp "${REPO_DIR}/config/parachute.default.json" "$CONFIG_DEST"

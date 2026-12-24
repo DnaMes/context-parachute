@@ -63,8 +63,11 @@ or a fresh Claude session) can pick up the work.
   500 transcript lines and skips corrupt or partial JSON lines. Subagent
   (`isSidechain`) records are ignored. **[fixture]**
 - **Window:** `context_window` from the global config, then the project's
-  `.parachute/config.json`. If none is configured, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or the `autoCompactWindow` key of `settings.json`
-  is used. If none is set and the observed tokens already exceed 200k, the
+  `.parachute/config.json`. If none is configured, the auto-compact window set for
+  Claude Code (environment, then `modelSettings` and `autoCompactWindow` in the
+  project and user settings), then Claude Code's default for the model named in the
+  transcript (400k on native 1M models, else 200k). If the observed tokens already
+  exceed that default, the
   watcher warns on stderr and assumes 1,000,000. An explicit window is never
   overridden. **[fixture]** Doctor reports the effective window. **[fixture]**
 - **Advisories:** escalating stages at 50/70/85% (wording gets stronger; each
@@ -235,7 +238,7 @@ One bash+jq code base; each host gets the thinnest possible adapter.
 |---|---|---|
 | Trigger | 80% directive + 50/70/85% advisories + PreCompact re-arm | 95% is too late (quality degraded); repeated stages suit long sessions |
 | Re-arm point | PreCompact (not PostCompact) | PostCompact cannot inject context; PreCompact clears markers for both trigger kinds |
-| Window | config → `CLAUDE_CODE_AUTO_COMPACT_WINDOW` → 1M guard above 200k | No reliable window signal in the transcript; explicit values always win |
+| Window | config → Claude Code's auto-compact window (env, `modelSettings`, `autoCompactWindow`) → its default for the transcript's model (400k / 200k) → 1M guard above that | The point of compaction counts, not the model size; explicit values always win |
 | Compaction | never blocked | A handoff failure must not stop the user's work |
 | Injection | one owner per event | Two injectors double the context and race |
 | Mechanical snapshot | auto compaction only | Manual compaction is the user's decision |
