@@ -513,6 +513,8 @@ out="$(HOME="$doc_home" bash "${REPO_DIR}/install.sh" --doctor 2>&1)"; rc=$?
 HOME="$doc_home" bash "${REPO_DIR}/install.sh" >/dev/null 2>&1
 out="$(HOME="$doc_home" bash "${REPO_DIR}/install.sh" --doctor 2>&1)"; rc=$?
 [[ $rc -eq 0 && "$out" == *"ok    UserPromptSubmit"* && "$out" == *"ok    PreCompact"* ]] && ok "doctor passes after install" || bad "doctor passes after install (rc=$rc)"
+[[ "$out" == *"effective context window: automatic"*"400000"* ]] && ok "doctor names the automatic window" || bad "doctor names the automatic window"
+printf '{"context_window":200000}\n' > "${doc_home}/.claude/parachute.json"
 mkdir -p "${doc_home}/.local/state/context-parachute"
 printf '1\ts\tauto\t100000\n' > "${doc_home}/.local/state/context-parachute/compactions.log"
 out="$(HOME="$doc_home" bash "${REPO_DIR}/install.sh" --doctor 2>&1)"
@@ -541,6 +543,56 @@ jq -nc --arg tr auto --arg s s-subdir --arg cwd "${sub_repo}/pkg/inner" '{trigge
 [[ -s "${sub_repo}/pkg/inner/.parachute/emergency.md" && -z "$(git -C "$sub_repo" status --porcelain)" ]] \
     && ok "snapshot below the repo root is excluded too" || bad "snapshot below the repo root is excluded too"
 rm -rf "$sub_repo"
+
+# ---------------------------------------------------------------------------
+section "Window by model, settings and synthetic answers (#7)"
+
+# window_case <model> <tokens> <user settings.json> [ENV=value]: prints the watcher's stdout
+window_case() {
+    local home file
+    home="$(mktemp -d "${RUN_TMP}/win.XXXXXX")"; file="${home}/session.jsonl"
+    mkdir -p "${home}/.claude"
+    printf '%s\n' "$3" > "${home}/.claude/settings.json"
+    jq -nc --arg m "$1" --argjson n "$2" '{type:"assistant",message:{model:$m,usage:{input_tokens:$n}}}' > "$file"
+    [[ -z "${WIN_APPEND:-}" ]] || printf '%s\n' "$WIN_APPEND" >> "$file"
+    jq -nc --arg t "$file" --arg s "s-${home##*.}" --arg c "$home" '{transcript_path:$t, session_id:$s, cwd:$c}' \
+        | env TMPDIR="$RUN_TMP" HOME="$home" "${4:-PARACHUTE_NONE=1}" bash "$WATCH" 2>/dev/null
+}
+fires() { [[ "$1" == *"CONTEXT-PARACHUTE"* ]]; }
+
+for m in claude-opus-5-6 claude-fable-5-2 claude-sonnet-5-6 claude-sonnet-5 claude-haiku-5-5 claude-opus-4-8 claude-opus-10; do
+    out="$(window_case "$m" 160000 '{}')"; out2="$(window_case "$m" 320000 '{}')"
+    [[ "$out" != *"CONTEXT-"* && "$out2" == *"auto-compact window 400000"* ]] && fires "$out2" \
+        && ok "${m}: silent at 160k, fires at 320k of 400k" || bad "${m}: silent at 160k, fires at 320k of 400k (got: ${out:0:60} / ${out2:0:60})"
+done
+for m in claude-haiku-4-5-20251001 claude-sonnet-4-6 claude-opus-4-1 claude-sonnet-4-20250514 some-gateway-model; do
+    fires "$(window_case "$m" 160000 '{}')" && ok "${m}: 200k" || bad "${m}: 200k"
+done
+fires "$(window_case claude-opus-5-6 160000 '{}' CLAUDE_CODE_DISABLE_1M_CONTEXT=1)" && ok "1M context disabled -> 200k" || bad "1M context disabled -> 200k"
+out="$(window_case claude-opus-5-6 500000 '{}')"
+[[ "$out" == *"50% of the 1000000-token window"* ]] && ! fires "$out" && ok "a session past 400k is measured against 1M" || bad "a session past 400k is measured against 1M (got: ${out:0:80})"
+
+per_model='{"autoCompactWindow":200000,"modelSettings":{"claude-opus-5-6":{"autoCompactWindow":1000000}}}'
+[[ "$(window_case claude-opus-5-6 320000 "$per_model")" != *"CONTEXT-"* ]] && ok "/autocompact size of the model beats the general key" || bad "/autocompact size of the model beats the general key"
+fires "$(window_case claude-sonnet-5-6 160000 "$per_model")" && ok "another model keeps the general key" || bad "another model keeps the general key"
+per_long='{"modelSettings":{"claude-opus-5-6[1m]":{"autoCompactWindow":200000}}}'
+fires "$(window_case 'claude-opus-5-6[1m]' 160000 "$per_long")" && fires "$(window_case 'claude-opus-5-6[1m]' 160000 "${per_long/\[1m\]/}")" \
+    && ok "a [1m] model id matches both key spellings" || bad "a [1m] model id matches both key spellings"
+fires "$(window_case claude-opus-5-6 160000 "$per_model" CLAUDE_CODE_AUTO_COMPACT_WINDOW=200k)" && ok "suffixed env window beats the settings" || bad "suffixed env window beats the settings"
+fires "$(window_case claude-opus-5-6 320000 '{"autoCompactWindow":"x","modelSettings":[]}')" && ok "malformed settings fall back to the model default" || bad "malformed settings fall back to the model default"
+
+synthetic='{"type":"assistant","isApiErrorMessage":true,"message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_read_input_tokens":0}}}'
+fires "$(WIN_APPEND="$synthetic" window_case claude-opus-5-6 330000 '{}')" && ok "an API error does not reset the measured context" || bad "an API error does not reset the measured context"
+fires "$(WIN_APPEND="${synthetic/<synthetic>/claude-opus-5-6}" window_case claude-opus-5-6 330000 '{}')" && ok "nor does one that names the real model" || bad "nor does one that names the real model"
+
+seed_home="${RUN_TMP}/seed-home"; mkdir -p "${seed_home}/.claude"
+seed="${REPO_DIR}/config/parachute.default.json"
+jq '. + {context_window: 200000}' "$seed" > "${seed_home}/.claude/parachute.json"
+HOME="$seed_home" bash "${REPO_DIR}/install.sh" >/dev/null 2>&1
+cmp -s "$seed" "${seed_home}/.claude/parachute.json" && ok "installer drops the old seeded window" || bad "installer drops the old seeded window"
+jq '. + {context_window: 200000, threshold_percent: 70}' "$seed" > "${seed_home}/.claude/parachute.json"
+HOME="$seed_home" bash "${REPO_DIR}/install.sh" >/dev/null 2>&1
+[[ "$(jq .context_window "${seed_home}/.claude/parachute.json")" == 200000 ]] && ok "an edited config keeps its window" || bad "an edited config keeps its window"
 
 # ---------------------------------------------------------------------------
 section "Window auto-grow, requested-vs-saved reminder, resume card (v1.3.0)"

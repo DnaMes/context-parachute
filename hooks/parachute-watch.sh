@@ -117,12 +117,12 @@ for target in "$OUTPUT_DIR" "${OUTPUT_DIR%/}/continue.md" "${OUTPUT_DIR%/}/conti
     parachute_no_symlink_path "$target" || { warn "handoff target is or runs through a symlink, no handoff directive: $target"; exit 0; }
 done
 # No configured window: the host's own window is the effective one. Precedence:
-# config > PARACHUTE_CONTEXT_WINDOW (set by a host adapter) > Claude Code's
-# auto-compact window > the window recorded in the transcript (Codex) > default.
-# The settings.json key is the same knob as the env var; without it a lowered
-# autoCompactWindow compacts long before a 1M-based threshold ever fires.
-SETTINGS_WINDOW="$(jq -r '.autoCompactWindow // empty' "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/settings.json" 2>/dev/null || true)"
-for src_window in "adapter:${PARACHUTE_CONTEXT_WINDOW:-}" "compact:${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" "compact:${SETTINGS_WINDOW}"; do
+# config > PARACHUTE_CONTEXT_WINDOW (set by a host adapter) > the auto-compact
+# window set for Claude Code > the window recorded in the transcript (Codex) >
+# Claude Code's own default for the model > 200000.
+# The three values are "<tokens> <window> <model>" of the last main-chain answer (see the lib).
+read -r TOKENS TRANSCRIPT_WINDOW MODEL <<< "$(parachute_last_usage "$TRANSCRIPT")" || true
+for src_window in "adapter:${PARACHUTE_CONTEXT_WINDOW:-}" "compact:$(parachute_compact_window "$MODEL")"; do
     env_window="${src_window#*:}"
     if (( ! WINDOW_CONFIGURED )) && [[ "$env_window" =~ ^[1-9][0-9]*$ ]]; then
         WINDOW="$env_window"
@@ -140,28 +140,23 @@ MARKER="${MARKER_DIR}/${SESSION_ID}.fired"
 PARACHUTE_FIRED=0
 [[ -e "$MARKER" ]] && PARACHUTE_FIRED=1
 
-# --- compute context % from last main-chain assistant usage -----------------
-# Sum input_tokens + cache_creation_input_tokens + cache_read_input_tokens of
-# the LAST assistant line that is not a subagent turn (.isSidechain==false).
-# Tail-read only the last 500 lines — do not parse the whole transcript.
-# -R + fromjson? makes each line tolerant: a corrupt/truncated JSONL line
-# becomes null and is skipped rather than aborting the whole jq stream.
-# Portable reverse-read: take the LAST matching line from the last 500, instead
-# of reversing the file to take the first. Avoids GNU-only and BSD-only reverse
-# tools, so the watcher runs on Linux and macOS alike. Verified byte-identical
-# output to previous reverse approach on all fixtures.
-USAGE="$(parachute_last_usage "$TRANSCRIPT")"
-TOKENS="${USAGE%% *}"
-TRANSCRIPT_WINDOW="${USAGE##* }"
+# --- context % ---------------------------------------------------------------
 if (( ! WINDOW_CONFIGURED )) && [[ "$TRANSCRIPT_WINDOW" =~ ^[1-9][0-9]*$ ]]; then
     WINDOW="$TRANSCRIPT_WINDOW"
     WINDOW_CONFIGURED=1
 fi
+DEFAULT_WINDOW="$(parachute_default_window "$MODEL")"
+if (( ! WINDOW_CONFIGURED )) && [[ -n "$DEFAULT_WINDOW" ]]; then
+    # Not marked as configured: a session can run past it (a resumed or raised one),
+    # and then the guard below measures against the full window.
+    WINDOW="$DEFAULT_WINDOW"
+    (( ${TOKENS:-0} > WINDOW )) || WINDOW_IS_COMPACT=1
+fi
 [[ "$TOKENS" =~ ^[0-9]+$ ]] || { warn "no usable assistant usage found in transcript tail"; exit 0; }
 
 # --- guard: default window silently wrong on a 1M-context session -----------
-# No window configured and observed tokens already exceed the 200k default: the
-# session certainly runs a larger window (e.g. Opus [1m]), so measure against 1M
+# No window configured and observed tokens already exceed the default: the
+# session certainly runs a larger window, so measure against 1M
 # instead of reporting a bogus >100%. An explicit window is never overridden.
 if (( ! WINDOW_CONFIGURED )) && (( TOKENS > WINDOW )); then
     warn "observed tokens ($TOKENS) exceed the default window ($WINDOW); assuming a 1000000-token window (set context_window to override)"
